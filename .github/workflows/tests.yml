@@ -1,0 +1,52 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  case-manager:
+    name: 종합관리 — 단위 · 화면 시험
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: case-manager
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 한글 글꼴 (서류 PDF · 화면 넘침 검사용)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk fonts-nanum
+      - run: pip install -r requirements.txt
+      - name: 시험 7종 (사건 조회 · 배당 · 서류 · 법조치 · 회수 분석 · 통합 DB · 화면 33개)
+        run: |
+          set -e
+          for t in tests/test_*.py; do
+            echo "::group::$t"
+            python -u "$t"
+            echo "::endgroup::"
+          done
+
+  legal-auto:
+    name: 법조치 자동화 — 끝까지 도는 시험 (가짜 전산 + 헤드리스 크롬)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: legal-auto
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 한글 글꼴 (가짜 전산이 만드는 서류 PDF용)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum
+      - run: pip install -r requirements.txt
+      - name: 통합 (채권 판별 · 검수원장 · 한 번에 한 일 · 로그인 풀림)
+        run: python -u dev/e2e_hub.py
+      - name: 압류추심 검수
+        run: python -u dev/e2e_sz.py
+      - name: 지급명령 업로드
+        run: python -u dev/e2e_po.py

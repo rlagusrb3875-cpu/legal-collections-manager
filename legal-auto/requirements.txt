@@ -1,0 +1,5 @@
+openpyxl>=3.1
+pypdfium2>=4
+pillow>=10
+pymupdf>=1.24   # 시험용 가짜 전산이 서류 PDF를 만들 때
+# 앱 창: pywebview (Windows WebView2) — 브라우저 모드 · 시험에는 필요 없음

@@ -1,0 +1,7 @@
+openpyxl>=3.1
+xlrd>=2.0
+pypdf>=6,<7
+pypdfium2>=4
+reportlab>=4
+pillow>=10
+# 앱 창: pywebview (Windows WebView2) — 브라우저 모드 · 시험에는 필요 없음

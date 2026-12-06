@@ -1,0 +1,12 @@
+.venv/
+build/
+dist/
+__pycache__/
+*.pyc
+launcher/payload.zip
+launcher/*.syso
+launcher/version.txt
+dev/shots/
+.DS_Store
+dev/bench_pdfs/
+.claude/

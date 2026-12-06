@@ -1,0 +1,1536 @@
+<!doctype html><html lang="ko" data-app-id="jonghap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>통합 대시보드</title>
+<style>
+:root{--bg:#f3f3f2;--panel:#fff;--panel2:#f8f8f7;--hover:#f1f1ef;--line:#e4e4e1;--line2:#cfcfcb;--text:#111;--sub:#4a4a4a;--faint:#696969;--ink:#111;--mid:#8c8c88;--soft:#d6d6d2;--inv:#fff;--shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.03)}
+[data-theme=dark]{--bg:#0b0b0b;--panel:#151515;--panel2:#1b1b1b;--hover:#1f1f1f;--line:#282828;--line2:#3b3b3b;--text:#efefef;--sub:#bdbdbd;--faint:#959595;--ink:#efefef;--mid:#8a8a86;--soft:#444;--inv:#111;--shadow:none}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg)}
+body{color:var(--text);font:14px/1.5 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select{font:inherit;color:inherit}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.card>h3{font-size:15px;font-weight:700;padding:16px 20px 0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card>h3 small{font-weight:400;color:var(--faint);font-size:12.5px}
+.card .bd{padding:14px 20px 18px}
+.btn{border:1px solid var(--line2);background:var(--panel);padding:7px 13px;border-radius:9px;font-weight:500;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--ink);color:var(--inv);border-color:var(--ink)}
+.btn.sm{padding:4px 9px;font-size:12.5px;border-radius:7px}
+.chip{border:1px solid var(--line);background:var(--panel);padding:5px 11px;border-radius:20px;font-size:12.5px;color:var(--sub)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--inv)}
+.tag{display:inline-block;border:1px solid var(--line2);border-radius:6px;padding:0 6px;font-size:11.5px;color:var(--sub);white-space:nowrap;line-height:19px}
+.tag.ink{background:var(--ink);color:var(--inv);border-color:var(--ink)}
+.tag.dash{border-style:dashed}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.faint{color:var(--faint)}.sub{color:var(--sub)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.tile .l{font-size:12.5px;color:var(--faint)}
+.tile .v{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.tile .s{font-size:12px;color:var(--sub);margin-top:2px}
+.tw{overflow:auto;max-height:560px;border-top:1px solid var(--line)}
+table.t{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+table.t th{position:sticky;top:0;z-index:1;background:var(--panel2);font-weight:600;font-size:12px;color:var(--sub);text-align:left;padding:9px 12px;border-bottom:1px solid var(--line2);white-space:nowrap}
+table.t th.n{text-align:right}
+table.t td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr.click{cursor:pointer}
+table.t tr.click:hover td{background:var(--hover)}
+table.t td.w{min-width:180px}
+.bar{height:8px;background:var(--line);border-radius:4px;position:relative;min-width:80px}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:4px}
+.bar i.neg{background:repeating-linear-gradient(135deg,var(--mid) 0 2px,transparent 2px 5px);border:1px solid var(--mid)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.note{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--sub)}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--inv);font-size:12.5px;padding:7px 10px;border-radius:8px;z-index:50;display:none;line-height:1.45;max-width:280px}
+.src{font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;white-space:nowrap}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.dt{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* ===== 3차: 어두운 관제형 ===== */
+:root,[data-theme]{--bg:#0a1120;--panel:#0f1a2c;--panel2:#14213a;--hover:#1a2944;--line:rgba(196,208,224,.10);--line2:rgba(196,208,224,.18);--text:#eef2f7;--sub:#aab6c7;--faint:#76869b;--ink:#5d8fd6;--mid:#3a4f6e;--soft:#263753;--inv:#0a1120;--shadow:none;
+ --acc:#7aa7f0;--acc2:#8fb3e6;--data:#5d8fd6;--data2:#3d6fb8;--good:#7aa7f0;--warn:#e3967a;--bad:#e0705a;--teal:#5f7fa6;
+ --wt:255,255,255;--gt:122,167,240;--gl:12,20,34;--hdr:rgba(10,17,32,.9);--pop:#152238;--dot:#fff;--grid:#8fb3e6;--vig:#0a1120;--flow:#aab6c7;--flow2:#9db2cf;--pin:#13213a;
+ --herobg:radial-gradient(ellipse 70% 60% at 50% 58%,#14223b 0%,#0c1626 55%,#0a1120 100%)}
+html[data-theme=light]{--bg:#edf1f6;--panel:#ffffff;--panel2:#f4f6f9;--hover:#eef2f7;--line:rgba(15,26,44,.09);--line2:rgba(15,26,44,.16);--text:#0f1a2c;--sub:#475569;--faint:#6f7d91;--ink:#2f5fa7;--mid:#b6c3d6;--soft:#cfd8e4;--inv:#ffffff;
+ --acc:#2456c8;--acc2:#3d6fb8;--data:#3d6fb8;--data2:#2f5fa7;--good:#2f5fa7;--warn:#c9744f;--bad:#b8452e;--teal:#4f6788;
+ --wt:15,26,44;--gt:36,86,200;--gl:255,255,255;--hdr:rgba(255,255,255,.94);--pop:#ffffff;--dot:#0f1a2c;--grid:#3d5a85;--vig:#edf1f6;--flow:#64748b;--flow2:#4f6788;--pin:#ffffff;
+ --herobg:radial-gradient(ellipse 70% 60% at 50% 58%,#ffffff 0%,#f3f6fa 60%,#e8edf4 100%)}
+html[data-theme=light] .pn,html[data-theme=light] .card,html[data-theme=light] .tile,html[data-theme=light] .hero{box-shadow:0 1px 2px rgba(15,26,44,.05),0 6px 18px rgba(15,26,44,.04)}
+html[data-theme=light] .pn,html[data-theme=light] .card,html[data-theme=light] .tile{background:#fff}
+html[data-theme=light] .btn.pri{background:linear-gradient(180deg,#22457a,#132a4d);border-color:#132a4d;color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.15) inset,0 4px 12px rgba(19,42,77,.25)}
+html[data-theme=light] .chip.on{background:#132a4d;border-color:#132a4d;color:#fff}
+html[data-theme=light] .tip,html[data-theme=light] .toast,html[data-theme=light] .tov .pop{box-shadow:0 10px 30px rgba(15,26,44,.18)}
+html[data-theme=light] .tnav button.on:after{height:2.5px}
+html[data-theme=light] .rec{background:linear-gradient(180deg,#f3f7ff,#ffffff 70%);border-color:rgba(36,86,200,.22);box-shadow:0 1px 2px rgba(15,26,44,.05),0 8px 24px rgba(36,86,200,.06)}
+html[data-theme=light] .rec .btn:not(.pri){background:#fff}
+html,body{background:var(--bg);height:100%}
+body{color:var(--text);overflow:hidden}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--soft);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+.shell{display:grid;grid-template-columns:74px 1fr;grid-template-rows:58px 1fr;height:100vh}
+.hd{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 18px 0 0;border-bottom:1px solid var(--line);background:var(--hdr);position:relative;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;width:260px;padding-left:18px;white-space:nowrap}
+.brand b{font-size:15.5px;font-weight:700}
+.brand span{font-size:12px;color:var(--faint)}
+.tnav{display:flex;gap:4px;margin:0 auto;height:100%}
+.tnav button{border:0;background:none;color:var(--faint);font-weight:600;font-size:14px;padding:0 16px;position:relative;height:100%;white-space:nowrap}
+.tnav button:hover{color:var(--sub)}
+.tnav button.on{color:var(--text)}
+.tnav button.on:after{content:"";position:absolute;left:16px;right:16px;bottom:-1px;height:2px;border-radius:2px;background:var(--acc)}
+.tnav .cnt{font-size:11px;background:rgba(var(--gt),.16);color:var(--acc);border-radius:9px;padding:1px 7px;margin-left:5px}
+.hr{display:flex;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:rgba(var(--wt),.03);border-radius:20px;padding:6px 12px;font-size:12.5px;color:var(--sub);white-space:nowrap}
+select.pill{appearance:none;padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 14px) 52%,calc(100% - 10px) 52%;background-size:4px 4px;background-repeat:no-repeat}
+select.pill option{background:var(--pop)}
+.avatar{width:32px;height:32px;border-radius:50%;background:#1f3a66;color:#fff!important;display:grid;place-items:center;font-weight:700;font-size:13px;color:#1b1406}
+.rail{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0;background:var(--hdr)}
+.rail button{width:64px;padding:7px 0 6px;border-radius:11px;border:0;background:none;color:var(--faint);display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+.rail button small{font-size:10.5px;line-height:1.2;text-align:center;word-break:keep-all;letter-spacing:-.02em}
+.rail button:hover{background:rgba(var(--wt),.05);color:var(--text)}
+.rail button.on{background:rgba(var(--gt),.14);color:var(--acc)}
+.rail .sep{width:24px;height:1px;background:var(--line);margin:6px 0}
+.rail svg,.ic svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+main{overflow:auto;position:relative}
+.tip{background:var(--pop);color:var(--text);border:1px solid var(--line2);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+/* 공통 판 */
+.blk{display:flex;flex-direction:column;min-height:0}
+.bt{font-size:13px;font-weight:600;color:var(--text);margin:0 2px 8px;display:flex;align-items:center;gap:6px}
+.bt .q{width:15px;height:15px;border-radius:50%;border:1px solid var(--line2);font-size:10px;color:var(--faint);display:inline-grid;place-items:center;cursor:help}
+.bt .r{margin-left:auto;font-weight:400;font-size:12px;color:var(--faint)}
+.pn{background:linear-gradient(180deg,rgba(var(--wt),.035),rgba(var(--wt),.012));border:1px solid var(--line);border-radius:14px;padding:14px 16px;position:relative;min-height:0}
+.big{font-size:27px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.big small{font-size:13px;font-weight:500;color:var(--sub);margin-left:6px;letter-spacing:0}
+.dl{font-size:12px;color:var(--faint)}
+.up{color:var(--good)}.dn{color:var(--bad)}
+.lgd{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--sub)}
+.lgd i{display:inline-block;width:3px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.fade{opacity:0;transform:translateY(8px);animation:fin .55s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes fin{to{opacity:1;transform:none}}
+/* 한눈에 */
+.ov{display:grid;grid-template-columns:minmax(270px,300px) minmax(0,1fr) minmax(290px,330px);gap:14px;padding:14px;height:100%;min-height:640px}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.hero{display:grid;grid-template-rows:auto minmax(0,1fr) auto;position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--herobg);min-height:0}
+.hero svg.map{position:absolute;inset:0;width:100%;height:100%}
+.htop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 0;z-index:2;flex-wrap:wrap}
+.hbot{display:flex;align-items:flex-end;gap:10px;padding:0 14px 14px;z-index:2}
+.seg{display:flex;gap:2px;background:rgba(var(--gl),.75);border:1px solid var(--line);border-radius:12px;padding:3px;backdrop-filter:blur(8px);z-index:2}
+.seg button{border:0;background:none;color:var(--faint);padding:6px 14px;border-radius:9px;font-size:13px;font-weight:600;white-space:nowrap}
+.seg button.on{background:rgba(var(--wt),.08);color:var(--text)}
+.hctl{display:flex;flex-direction:column;gap:6px}
+.hctl button{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(var(--gl),.75);color:var(--sub);font-size:12px;font-weight:700;backdrop-filter:blur(8px)}
+.hctl button.on{color:var(--acc);border-color:rgba(var(--gt),.4)}
+.callout{flex:1;min-width:0;max-width:460px;background:rgba(var(--gl),.82);border:1px solid var(--line2);border-radius:14px;padding:13px 15px;backdrop-filter:blur(10px);z-index:2}
+.callout .k{font-size:11.5px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:6px}
+.callout h4{font-size:15px;font-weight:700;margin:5px 0 3px}
+.callout p{font-size:12.5px;color:var(--sub);line-height:1.55}
+.callout .row{margin-top:10px}
+.hlg{margin-left:auto;display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--sub);background:rgba(var(--gl),.6);padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
+.hlg span{display:flex;align-items:center;gap:7px}
+.hlg i{width:9px;height:9px;border-radius:3px}
+
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%}
+.btn{border:1px solid var(--line2);background:rgba(var(--wt),.04);color:var(--text)}
+.btn:hover{background:rgba(var(--wt),.08)}
+.btn.pri{background:#3b6fd1;border-color:#3b6fd1;color:#fff;font-weight:700;box-shadow:0 1px 0 rgba(var(--wt),.25) inset,0 4px 14px rgba(0,0,0,.35)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.lg{padding:11px 18px;font-size:14px;border-radius:11px}
+:focus-visible{outline:2px solid #3b6fd1;outline-offset:2px;border-radius:8px}
+.kbd{font-size:11px;border:1px solid rgba(var(--wt),.35);border-radius:5px;padding:0 5px;margin-left:4px;opacity:.75}
+.btn:not(.pri) :focus-visible{outline:2px solid #3b6fd1;outline-offset:2px;border-radius:8px}
+.kbd{border-color:var(--line2)}
+/* 할 일 미리보기 */
+.tl1{display:grid;grid-template-columns:18px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer}
+.tl1:last-of-type{border:0}
+.tl1:hover .nm{color:var(--acc)}
+.tl1 .rk{color:var(--faint);font-weight:700;font-size:12px}
+.tl1 .nm{font-weight:600}
+.tl1 .ac{font-size:12px;color:var(--sub)}
+.tl1 .ev{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.tl1 .ev small{display:block;font-size:10.5px;color:var(--faint);font-weight:400}
+.ring{display:flex;gap:16px;align-items:center}
+.hb{display:grid;grid-template-columns:86px 1fr 64px;gap:8px;align-items:center;font-size:12.5px;margin:7px 0}
+.hb .tr{height:7px;background:rgba(var(--wt),.05);border-radius:4px;position:relative}
+.hb .tr .z{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--line2)}
+.hb .tr i{position:absolute;top:0;bottom:0;border-radius:4px}
+.hb .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+/* 오늘 할 일 */
+.td{display:grid;grid-template-columns:330px minmax(0,1fr) 360px;gap:14px;padding:14px;height:100%;min-height:640px}
+.qlist{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden}
+.qhd{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.qhd .row{margin-top:10px}
+.qsc{overflow:auto;flex:1}
+.qi{display:grid;grid-template-columns:24px 1fr auto;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line);cursor:pointer;position:relative}
+.qi:hover{background:rgba(var(--wt),.03)}
+.qi.on{background:linear-gradient(90deg,rgba(var(--gt),.14),rgba(var(--gt),.02))}
+.qi.on:before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--acc)}
+.qi .rk{color:var(--faint);font-weight:700;font-size:12.5px;padding-top:1px}
+.qi .nm{font-weight:600;font-size:14px}
+.qi .s{font-size:12px;color:var(--faint);margin-top:1px}
+.qi .ev{font-weight:700;font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}
+.qi .ev small{display:block;font-size:10.5px;color:var(--faint);font-weight:400}
+.qi.dn{opacity:.45}.qi.dn .rk{color:var(--good)}
+.dec{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding-right:2px}
+.dec>*{flex-shrink:0}
+.who{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.who h2{font-size:26px;font-weight:800;letter-spacing:-.03em}
+.who .m{font-size:13px;color:var(--faint);padding-bottom:4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.fc{border:1px solid var(--line);background:rgba(var(--wt),.025);border-radius:10px;padding:7px 12px;font-size:12px;color:var(--faint)}
+.fc b{display:block;font-size:15px;color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+.fc.warn{border-color:rgba(224,138,60,.35)}.fc.warn b{color:var(--warn)}
+.rec{border-radius:16px;padding:20px 22px;background:radial-gradient(ellipse 80% 120% at 0% 0%,rgba(var(--gt),.16),rgba(var(--gt),.03) 60%),rgba(var(--wt),.02);border:1px solid rgba(var(--gt),.35);box-shadow:0 0 40px rgba(var(--gt),.08) inset}
+.rec .lb{font-size:12px;font-weight:700;color:var(--acc);letter-spacing:.03em}
+.rec .act{font-size:28px;font-weight:800;letter-spacing:-.03em;margin-top:4px}
+.rec .via{font-size:13px;color:var(--sub);margin-top:2px}
+.rec .num{display:flex;gap:26px;margin-top:14px;flex-wrap:wrap}
+.rec .num div{font-size:12px;color:var(--faint)}
+.rec .num b{display:block;font-size:20px;color:var(--text);font-variant-numeric:tabular-nums}
+.rec .why{margin-top:12px;font-size:13.5px;color:var(--sub);line-height:1.6}
+.rec .acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.more2{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.more2>button{width:100%;text-align:left;border:0;background:rgba(var(--wt),.02);padding:12px 16px;font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:8px;color:var(--text)}
+.more2>button span{margin-left:auto;color:var(--faint);font-weight:400;font-size:12px}
+.more2 .in{padding:4px 16px 16px}
+.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.calc .x{border:1px solid var(--line2);border-radius:10px;padding:6px 11px;text-align:center;background:rgba(var(--wt),.03)}
+.calc .x small{display:block;font-size:11px;color:var(--faint)}
+.calc .x b{font-variant-numeric:tabular-nums}
+.calc .eq{color:var(--faint);font-weight:700}
+.calc .x.res{border-color:var(--acc);background:rgba(var(--gt),.14)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.op{border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;background:rgba(var(--wt),.02)}
+.op:hover{border-color:var(--line2)}
+.op.on{border-color:var(--acc);background:rgba(var(--gt),.1)}
+.op.off{opacity:.4;cursor:not-allowed}
+.op .t1{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:13.5px}
+.op .t2{font-size:12px;color:var(--faint);margin-top:2px}
+.op .bar{margin-top:8px;height:5px;background:rgba(var(--wt),.05)}
+.op .bar i{background:var(--data)}
+.rs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:rgba(var(--wt),.03);border-color:var(--line2);color:var(--sub)}
+.chip.on{background:#3b6fd1;border-color:#3b6fd1;color:#fff;font-weight:600}
+textarea{width:100%;border:1px solid var(--line2);background:rgba(var(--wt),.03);border-radius:10px;padding:9px 11px;font:inherit;font-size:13px;color:var(--text);resize:vertical;min-height:50px;margin-top:10px}
+.toast{border-color:rgba(var(--gt),.35)!important;position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--pop);border:1px solid rgba(var(--gt),.45);box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 30px rgba(var(--gt),.12);border-radius:14px;padding:12px 16px;font-size:13.5px;z-index:40;display:flex;gap:12px;align-items:center;max-width:min(680px,92vw)}
+.toast .ok{width:22px;height:22px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;font-weight:800;flex-shrink:0}
+.timer{display:flex;align-items:center;gap:8px;border:1px solid rgba(var(--gt),.45);background:rgba(var(--gt),.08);border-radius:20px;padding:4px 5px 4px 12px;font-size:12.5px;white-space:nowrap}
+.timer .dot{background:var(--good);animation:bl 1.2s infinite}
+.timer b{font-variant-numeric:tabular-nums}
+@keyframes bl{50%{opacity:.3}}
+.tlv{overflow:auto;min-height:0;flex:1;padding:6px 16px 14px}
+.te{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:8px 0;position:relative}
+.te:before{content:"";position:absolute;left:14px;top:34px;bottom:-8px;width:1px;background:var(--line)}
+.te:last-child:before{display:none}
+.te .mk{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:11px;font-weight:800}
+.te .tx{font-size:13px}
+.te .tx .d{font-size:11.5px;color:var(--faint)}
+.mk.s{background:rgba(143,179,230,.12);color:var(--acc2)}
+.mk.w{background:rgba(var(--wt),.05);color:var(--sub)}
+.mk.j{background:rgba(var(--gt),.15);color:var(--acc)}
+.mk.p{background:rgba(var(--gt),.10);color:var(--good)}
+/* 분석 */
+.an{padding:18px 22px 60px}
+.subnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.subnav button{border:1px solid var(--line);background:rgba(var(--wt),.02);border-radius:12px;padding:9px 14px;text-align:left;color:var(--sub)}
+.subnav button b{display:block;color:var(--text);font-size:13.5px}
+.subnav button span{font-size:11.5px;color:var(--faint)}
+.subnav button.on{border-color:var(--acc);background:rgba(var(--gt),.1)}
+.top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.top h1{font-size:21px;font-weight:800;letter-spacing:-.03em}
+.top p{color:var(--sub);font-size:13px;margin-top:2px}
+.top .r{margin-left:auto}
+.sec{display:flex;flex-direction:column;gap:14px}
+.card{background:linear-gradient(180deg,rgba(var(--wt),.03),rgba(var(--wt),.01));border-color:var(--line)}
+.tile{background:linear-gradient(180deg,rgba(var(--wt),.035),rgba(var(--wt),.012));border-color:var(--line)}
+table.t th{background:var(--panel2);color:var(--faint);border-bottom-color:var(--line2)}
+table.t tr.click:hover td{background:rgba(var(--gt),.06)}
+.note{background:rgba(var(--wt),.025);border-color:var(--line)}
+.tag{border-color:var(--line2);color:var(--sub)}
+.tag.ink{background:rgba(var(--gt),.18);border-color:rgba(var(--gt),.4);color:var(--acc)}
+.src{border-color:var(--line2)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:12px 20px}
+.filters input{border:1px solid var(--line2);background:rgba(var(--wt),.03);border-radius:9px;padding:6px 10px;width:200px;margin-left:auto;color:var(--text)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.mx td,.mx th{text-align:center!important}.mx td.z{color:var(--soft)}.mx td.dg{font-weight:700;color:var(--acc)}
+.more{padding:10px 20px;font-size:12.5px;color:var(--faint);display:flex;gap:10px;align-items:center}
+.bar{background:rgba(var(--wt),.06)}
+.bar i{background:var(--data)}
+.bar i.neg{background:repeating-linear-gradient(135deg,var(--bad) 0 2px,transparent 2px 5px);border:1px solid var(--bad)}
+.db4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fix{display:grid;grid-template-columns:1fr auto;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px;align-items:center}
+.fix:last-child{border:0}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:none;backdrop-filter:blur(2px)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100vw);background:var(--pop);border-left:1px solid var(--line2);z-index:21;overflow:auto;transform:translateX(100%);transition:.22s cubic-bezier(.2,.7,.2,1)}
+.drawer.on{transform:none}
+.dh{position:sticky;top:0;background:var(--pop);border-bottom:1px solid var(--line);padding:16px 20px;z-index:2}
+.dh h2{font-size:19px;font-weight:800}
+.ds{padding:14px 20px;border-bottom:1px solid var(--line)}
+.ds h4{font-size:13px;font-weight:700;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.li{display:grid;grid-template-columns:88px 1fr auto;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.li:last-child{border:0}
+/* 둘러보기 */
+.tov{position:fixed;inset:0;z-index:60;display:none}
+.tov .hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(2,5,10,.72);border:1.5px solid var(--acc);transition:.3s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+.tov .pop{position:fixed;width:320px;background:var(--pop);border:1px solid var(--line2);border-radius:14px;padding:16px 18px;box-shadow:0 20px 50px rgba(0,0,0,.6);transition:.3s cubic-bezier(.2,.7,.2,1)}
+.tov .pop .st{font-size:11.5px;color:var(--acc);font-weight:700}
+.tov .pop h4{font-size:16px;margin:4px 0 6px}
+.tov .pop p{font-size:13px;color:var(--sub);line-height:1.6}
+.tov .pop .row{margin-top:12px;justify-content:flex-end}
+@media(max-width:1180px){.hero{order:-1}body{overflow:auto}.shell{height:auto;min-height:100vh}.ov,.td{grid-template-columns:1fr;height:auto}.hero{height:520px}.qlist{max-height:420px}.brand{width:auto}.brand span{display:none}}
+@media(max-width:760px){.shell{grid-template-columns:1fr}.rail{display:none}.hd{flex-wrap:wrap;height:auto;padding:8px 12px;gap:6px}.tnav{order:3;width:100%;overflow:auto;height:42px}.hr .pill.dt{display:none}.opts{grid-template-columns:1fr}.db4{grid-template-columns:1fr}.an{padding:14px 16px}}
+/* ===== 4차: 밝은 금융 대시보드 ===== */
+html[data-theme=light]{--bg:#f2f4f8;--panel:#ffffff;--panel2:#f6f8fb;--line:rgba(15,26,44,.08);--line2:rgba(15,26,44,.14)}
+body{overflow:hidden}
+.app4{display:grid;grid-template-columns:240px minmax(0,1fr);height:100vh}
+.sb{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:16px 12px 12px;overflow:auto}
+.sbh{display:flex;align-items:center;gap:10px;padding:2px 8px 14px}
+.sbh b{display:block;font-size:15.5px;font-weight:800;letter-spacing:-.02em}
+.sbh span{font-size:11.5px;color:var(--faint)}
+.ws{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line2);border-radius:11px;padding:7px 10px;margin:0 2px 6px;background:var(--panel2)}
+.ws select{border:0;background:transparent;font-weight:700;font-size:13.5px;color:var(--text);outline:0;cursor:pointer;padding:0}
+.sbg{font-size:11px;font-weight:700;color:var(--faint);letter-spacing:.04em;padding:14px 10px 5px}
+.sbi{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:8px 10px;border-radius:9px;color:var(--sub);font-size:13.5px;font-weight:500;text-align:left}
+.sbi svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.sbi span{flex:1}
+.sbi:hover{background:var(--hover);color:var(--text)}
+.sbi.on{background:rgba(var(--gt),.12);color:var(--text);font-weight:700}
+.sbi.on svg{color:var(--acc)}
+.bdg{flex:0 0 auto!important;min-width:20px;height:20px;border-radius:10px;padding:0 6px;font-size:11px;font-weight:700;display:grid;place-items:center;background:rgba(var(--wt),.07);color:var(--sub)}
+.bdg.r{background:rgba(184,69,46,.12);color:var(--bad)}.bdg.a{background:rgba(201,116,79,.12);color:var(--warn)}
+.me{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:8px;padding:12px 8px 2px}
+.me b{display:block;font-size:13px}
+.me select{border:0;background:transparent;color:var(--faint);font-size:11.5px;padding:0;cursor:pointer}
+.mainc{display:grid;grid-template-rows:60px minmax(0,1fr);min-width:0;min-height:0}
+.tb{display:flex;align-items:center;gap:10px;padding:0 22px;border-bottom:1px solid var(--line);background:var(--hdr);position:relative;z-index:5}
+.tb .crumb{font-weight:700;font-size:15px;white-space:nowrap}
+.srch{position:relative;flex:1;max-width:420px;margin-left:18px}
+.srch input{width:100%;border:1px solid var(--line2);background:var(--panel2);border-radius:10px;padding:8px 12px 8px 34px;font-size:13px;color:var(--text);outline:0}
+.srch input:focus{border-color:var(--acc);background:var(--panel)}
+.srch svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:1.8}
+#qres{position:absolute;left:0;right:0;top:42px;background:var(--pop);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 30px rgba(15,26,44,.15);padding:6px;display:none;z-index:30}
+#qres button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--text)}
+#qres button:hover{background:var(--hover)}
+.tb .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+main{overflow:auto}
+/* 한눈에 */
+.h4{padding:22px 24px 40px;display:flex;flex-direction:column;gap:16px;max-width:1480px;margin:0 auto}
+.hello{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.hello h1{font-size:23px;font-weight:800;letter-spacing:-.03em}
+.hello p{font-size:13px;color:var(--sub);margin-top:3px}
+.qa{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.qa .btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}
+.alert{display:flex;align-items:center;gap:12px;background:rgba(201,116,79,.07);border:1px solid rgba(201,116,79,.28);border-radius:12px;padding:10px 14px;font-size:13.5px}
+.alert .aic{width:22px;height:22px;border-radius:50%;background:var(--warn);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px;flex-shrink:0}
+.lnk{margin-left:auto;border:0;background:none;color:var(--warn);font-weight:700;white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kp{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 16px 14px;position:relative;min-height:122px}
+.kl{font-size:12.5px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.kv{font-size:25px;font-weight:800;letter-spacing:-.03em;margin-top:6px;font-variant-numeric:tabular-nums}
+.kf{display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px;flex-wrap:wrap;max-width:calc(100% - 120px)}
+.ksp{position:absolute;right:14px;bottom:14px}
+.dch{font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 6px}
+.dch.g{background:rgba(var(--gt),.12);color:var(--good)}.dch.r{background:rgba(184,69,46,.1);color:var(--bad)}
+.cmp{width:120px;height:9px;border-radius:5px;background:rgba(var(--wt),.06);margin-top:6px;overflow:hidden}
+.cmp i{display:block;height:100%;background:var(--good);border-radius:5px}.cmp.g i{background:var(--mid)}
+.g2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:16px}
+.g2b{grid-template-columns:1fr 1fr}
+.c4{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.ch{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+.ch h3{font-size:15px;font-weight:700}
+.ch p{font-size:12px;color:var(--faint);margin-top:2px;display:flex;gap:6px;align-items:center}
+.ch>.pill,.ch>.segl,.ch>.row{margin-left:auto}
+.segl{display:flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:2px}
+.segl button{border:0;background:none;padding:4px 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--faint)}
+.segl button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(15,26,44,.12)}
+.lgd4{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:-4px 0 8px}
+.lgd4 i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.pb{transform-origin:bottom;transform-box:fill-box;animation:gy .6s cubic-bezier(.2,.7,.2,1) both}
+@keyframes gy{from{transform:scaleY(0)}to{transform:none}}
+table.t4{width:100%;border-collapse:collapse;font-size:13px}
+.t4 th{font-size:11.5px;font-weight:600;color:var(--faint);text-align:left;padding:0 8px 8px;border-bottom:1px solid var(--line)}
+.t4 th.n,.t4 td.n{text-align:right}
+.t4 td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.t4 tr:last-child td{border-bottom:0}
+.t4 tbody tr{cursor:pointer}.t4 tbody tr:hover td{background:var(--hover)}
+.t4 .dl{font-size:11.5px}
+.pd{display:inline-block;width:8px;height:8px;border-radius:50%}
+.pd.r{background:var(--bad)}.pd.a{background:var(--warn)}.pd.g{background:#5f7fa6}.pd.n{background:var(--mid)}
+.nx{display:inline-block;border:1px solid var(--line2);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
+.tk tr:hover .nx{border-color:var(--acc);color:var(--acc)}
+.callout4{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+.callout4 .k{font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.callout4 h4{font-size:14.5px;font-weight:700;margin:4px 0 2px}
+.callout4 p{font-size:12.5px;color:var(--sub)}
+.callout4 .row{margin-top:8px}
+.ring{display:flex;gap:16px;align-items:center}
+.hb2{display:grid;grid-template-columns:72px 1fr 78px;gap:10px;align-items:center;font-size:12.5px;margin:9px 0}
+.tr2{height:8px;border-radius:5px;background:rgba(var(--wt),.06);overflow:hidden}
+.tr2 i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#3d6fb8,#6f9be0)}
+.hb2 .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.split{display:flex;gap:3px;height:10px;border-radius:6px;overflow:hidden;margin-bottom:12px}
+.acc{display:grid;grid-template-columns:1fr auto 44px;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.acc:last-child{border:0}
+.acc i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:8px}
+.td{height:100%}
+@media(max-width:1180px){body{overflow:auto}.app4{height:auto;min-height:100vh}.kpis{grid-template-columns:1fr 1fr}.g2,.g2b{grid-template-columns:1fr}}
+@media(max-width:760px){.app4{grid-template-columns:1fr}.sb{display:none}.kpis{grid-template-columns:1fr}.srch{margin-left:0}}
+/* 노트북(1366) 화면: 오늘 할 일은 2칸 — 이야기는 결정 아래로 */
+.td{grid-template-columns:300px minmax(0,1fr) 340px}
+@media(max-width:1560px){.td{height:auto;grid-template-columns:300px minmax(0,1fr);align-items:start}.td>:nth-child(3){grid-column:2;max-height:none}.td>:nth-child(3) .tlv{max-height:420px}.dec{overflow:visible}.qlist{position:sticky;top:14px;max-height:calc(100vh - 88px)}}
+
+/* 표 칸이 좁아도 글이 두 줄로 깨지지 않게 (넘치면 옆으로 넘김) */
+table.t td{white-space:nowrap}table.t td.w{white-space:normal;min-width:200px}
+/* 입금 유형 범례 묶음 표시 */
+.lgd4 .grp{color:var(--faint);font-size:11px;margin-right:-6px}
+/* ===== 목록 고르기 · 지우기 ===== */
+.ckc{width:34px;padding-left:16px!important;padding-right:0!important}
+.ckc input{width:16px;height:16px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+table.t tr.sel td{background:rgba(var(--gt),.07)}
+.selbar{display:none;align-items:center;gap:8px;padding:10px 16px;background:rgba(var(--gt),.08);border-bottom:1px solid rgba(var(--gt),.2);font-size:13px;position:sticky;top:0;z-index:3}
+.selbar.on{display:flex}
+.selbar>span{margin-right:auto;font-weight:600}
+.selbar b{color:var(--acc)}
+.btn.dng{color:var(--bad);border-color:rgba(184,69,46,.35)}
+.btn.dng:hover{background:rgba(184,69,46,.07)}
+.btn.dng-s{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700}
+.rdc{width:40px;padding:4px 10px 4px 0!important}
+.rdel{width:30px;height:30px;border-radius:8px;border:1px solid transparent;background:none;color:var(--faint);display:grid;place-items:center;opacity:0;transition:.12s}
+.rdel svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+tr:hover .rdel{opacity:1}
+.rdel:hover{color:var(--bad);border-color:rgba(184,69,46,.3);background:rgba(184,69,46,.06)}
+.rdel.off{cursor:not-allowed}.rdel.off:hover{color:var(--faint);border-color:var(--line2);background:none}
+.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8}
+#cfm{display:none;position:fixed;inset:0;z-index:70}
+.cfm-dim{position:absolute;inset:0;background:rgba(15,26,44,.38)}
+.cfm-box{position:absolute;left:50%;top:18%;transform:translateX(-50%);width:min(480px,calc(100vw - 32px));background:var(--pop);border:1px solid var(--line2);border-radius:16px;padding:20px 22px;box-shadow:0 24px 60px rgba(15,26,44,.28)}
+.cfm-box h3{font-size:17px;font-weight:800;margin-bottom:8px}
+.cfm-body{font-size:13.5px;color:var(--sub);line-height:1.65}
+.cfm-body p{margin:6px 0}
+.cfm-links{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:10px 0;display:flex;flex-direction:column;gap:6px;background:var(--panel2)}
+.cfm-links b{color:var(--text)}
+.warnline{color:var(--bad);font-size:13px}
+.fld{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:600;color:var(--text)}
+.fld input,.fld select{border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font:inherit;background:var(--panel);color:var(--text);width:140px}
+.toast .btn{margin-left:6px}
+
+.hidw{font-style:normal;color:var(--warn);font-weight:600;font-size:12.5px}
+.lnkb{border:0;background:none;color:var(--acc);font-weight:600;font-size:12.5px;text-decoration:underline;margin-left:4px}
+#t-rec{display:flex;flex-direction:column}#payCh{flex:1;min-height:230px}
+.cmpl{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--faint);margin-top:4px}.cmpl span{width:38px;text-align:right}.cmpl .cmp{width:86px;margin-top:0}
+#bellBtn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8}
+.tb .pill{display:inline-flex;align-items:center;gap:6px}
+.cmpl span{width:auto!important;min-width:84px;white-space:nowrap}.cmpl .cmp{width:70px!important}
+
+/* 종합관리 안(embed): 종합관리의 메뉴·테마를 쓰므로 왼쪽 메뉴·테마 단추를 숨김 */
+.embed .app4{grid-template-columns:minmax(0,1fr)}
+.embed .sb,.embed #themeBtn{display:none}
+.setin{width:110px;border:1px solid var(--line2);border-radius:8px;padding:5px 8px;text-align:right;font:inherit;background:var(--panel);color:var(--text)}
+
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="lg0" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2456c8"/><stop offset="1" stop-color="#2456c8"/></linearGradient></defs></svg>
+<div class="app4">
+ <aside class="sb" id="sb"></aside>
+ <div class="mainc">
+  <header class="tb"><span class="crumb" id="crumb"></span>
+   <div class="srch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input placeholder="채무자 이름 · 채무자키 · 사건번호 찾기" oninput="search(this.value)" onfocus="search(this.value)"><div id="qres"></div></div>
+   <div class="r"><span id="tm"></span><span class="pill dt" id="asofPill"></span><button class="pill" id="bellBtn" style="cursor:pointer" onclick="if(VIEW!=='home'){go('home');setTimeout(()=>document.getElementById('t-tasks').scrollIntoView({behavior:'smooth'}),700)}else document.getElementById('t-tasks').scrollIntoView({behavior:'smooth'})"></button><button class="pill" id="tourBtn" style="cursor:pointer" onclick="if(VIEW!=='home'){go('home');setTimeout(()=>tour(0),900)}else tour(0)">처음 쓰는 법</button><button class="pill" id="themeBtn" style="cursor:pointer" onclick="setTheme(THEME==='dark'?'light':'dark');draw()"></button></div>
+  </header>
+  <main id="main"></main>
+ </div>
+</div>
+<div class="dim" id="dim"></div>
+<div class="drawer" id="drawer"></div>
+<div class="tov" id="tov"><div class="hole" id="hole"></div><div class="pop" id="pop"></div></div>
+<script>
+/* ===== 통합 대시보드 자료 — 업무.db(종합관리) 또는 예시 자료(시연 판·밖에서 열 때). 엔진은 둘 다 같음 ===== */
+const DAY=86400000;
+let BASE=new Date(2026,10,25).getTime();
+let WAGE=600, SETTINGS={window:180,window_auction:400,costs:{}};
+let STAFF=['김민수','이서연','박준호','최유진'];
+let BOOKS=['2024-A 매입','2025-B 매입'];
+let DEB=[],EV=[],WORK=[],DEC=[],PAY=[],COST=[],CLOSE=[],DK={},DECBY=new Map(),LASTEV=new Map(),COSTBY=new Map(),ACTIVE=[],LEARN={},PRIOR={};
+let SRV_TRASH=[], EXT={dlv:0,dv:{}}, META={};
+let REAL=false;          // true = 업무.db 자료
+const iso=t=>{const x=new Date(t);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+const ymOf=t=>iso(t).slice(0,7);
+const back=n=>BASE-Math.round(n)*DAY;
+const STAGES=['준비','독촉','소송','확정','집행','회생·파산','종결'];
+const ACTS=[
+ {k:'급여 압류추심',c:62000, p:.30,m:.30,f:'job'},
+ {k:'예금 압류추심',c:58000, p:.16,m:.10,f:'dep'},
+ {k:'부동산 경매',  c:1450000,p:.40,m:.55,f:'home'},
+ {k:'지급명령',     c:35000, p:.10,m:.05,f:''},
+ {k:'재산조회',     c:31000, p:.04,m:.02,f:''},
+ {k:'분납 약정',    c:8000,  p:.42,m:.16,f:'call'},
+ {k:'보류',         c:0,     p:.03,m:.02,f:''}];
+const AK=Object.fromEntries(ACTS.map(a=>[a.k,a]));
+const PTYPE={'급여 압류추심':'급여 압류','예금 압류추심':'예금 압류','부동산 경매':'배당','분납 약정':'분납'};
+const NOTFOLLOW=['통화해 보니 분납 의사 있음','직장 확인이 안 됨','비용 대비 실익이 낮다고 봄','시효가 가까워 먼저 처리','팀장 지시'];
+
+/* ---------- 예시 자료 (가짜) ---------- */
+function genDemo(N){
+  const R=(s=>()=>(s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296)(20261125);
+  const pick=a=>a[Math.floor(R()*a.length)];
+  const SUR='김이박최정강조윤장임한오서신권황안송류홍'.split(''), GIV='민서준유지현우진수영하도은'.split('');
+  const trueP=(a,d)=>{let p=a.p;if(a.f==='job')p*=d.job?1.7:.2;if(a.f==='dep')p*=d.dep?1.5:.4;if(a.f==='home')p*=d.home?1.6:.03;if(a.f==='call')p*=d.call?1.5:.6;if(d.age==='60대 이상')p*=.7;return Math.min(.92,p)};
+  BASE=new Date(2026,10,25).getTime();
+  let wid=0,did=0,pid=0;
+  for(let i=0;i<N;i++){
+    const orig=Math.round(Math.exp(Math.log(2e6)+R()*Math.log(55))/10000)*10000;
+    const d={key:'D'+(10231+i*7),name:pick(SUR)+'*'+pick(GIV),book:i%3?BOOKS[0]:BOOKS[1],staff:STAFF[i%4],age:pick(['30대','40대','40대','50대','50대','60대 이상']),sex:R()<.62?'남':'여',orig,bal:orig,
+      job:R()<.42,dep:R()<.62,home:R()<.12,call:R()<.35,stage:Math.floor(R()*3),sihyo:back(-(120+R()*3300)),paid:0};
+    d.stageAt=[[back(760),d.stage]];DEB.push(d);
+  }
+  const setStage=(d,t,s,src)=>{if(s===d.stage)return;EV.push({t,key:d.key,item:'단계',from:STAGES[d.stage],to:STAGES[s],src});d.stage=s;d.stageAt.push([t,s])};
+  const work=(d,t,kind,min,dec,auto)=>{const w={id:++wid,t,time:String(9+Math.floor(R()*9)).padStart(2,'0')+':'+String(Math.floor(R()*6)*10).padStart(2,'0'),kind,min,staff:d.staff,key:d.key,dec,auto};WORK.push(w);return w};
+  for(const d of DEB){
+    const k=Math.floor(R()*3.2);const ts=[];for(let j=0;j<k;j++)ts.push(back(20+R()*700));ts.sort((a,b)=>a-b);
+    for(const t of ts){
+      if(d.stage>=5)break;
+      const opts=ACTS.map(a=>({a,ev:trueP(a,d)*(0.7+R()*0.6)*d.bal*a.m-a.c}));opts.sort((x,y)=>y.ev-x.ev);const rec=opts[0];
+      const follow=R()<.74;const ch=follow?rec.a:pick(ACTS.filter(a=>a!==rec.a));
+      const dc={id:++did,t,key:d.key,staff:d.staff,rec:rec.a.k,recEv:Math.round(rec.ev),pick:ch.k,follow,why:follow?'추천대로':pick(NOTFOLLOW),
+        basis:{bal:d.bal,job:d.job,dep:d.dep,home:d.home,stage:STAGES[d.stage]},cost:ch.c,src:'결정'};
+      DEC.push(dc);
+      work(d,t,'판단 검토',5+Math.floor(R()*10),dc.id,true);
+      if(ch.c>0){work(d,t+DAY,'서류 작성',15+Math.floor(R()*35),dc.id,true);const n=1+Math.floor(R()*3);for(let q=0;q<n;q++)work(d,t+(10+q*14)*DAY,'사건 조회',2+Math.floor(R()*6),dc.id,true);if(R()<.3)work(d,t+25*DAY,'송달 보정',10+Math.floor(R()*25),dc.id,true)}
+      if(R()<.55)work(d,t+2*DAY,'전화',5+Math.floor(R()*18),dc.id,false);
+      if(ch.c>0)COST.push({t:t+DAY,key:d.key,dec:dc.id,item:ch.k+' 법 비용',amt:ch.c,real:BASE-t>60*DAY});
+      if(ch.k==='지급명령'){setStage(d,t+3*DAY,Math.max(d.stage,2),'사건 조회');if(BASE-t>45*DAY){setStage(d,t+40*DAY,Math.max(d.stage,3),'사건 조회');const old=d.sihyo;d.sihyo=t+40*DAY+3650*DAY;EV.push({t:t+40*DAY,key:d.key,item:'시효',from:iso(old),to:iso(d.sihyo),src:'사건 조회'})}}
+      if(/압류|경매/.test(ch.k)){if(d.stage<3)setStage(d,t,3,'직접');setStage(d,t+7*DAY,4,'사건 조회')}
+      if(R()<trueP(ch,d)){const amt=Math.min(d.bal,Math.round(d.bal*ch.m*(ch.f&&!d[ch.f]?.15:1)*(0.5+R())/1000)*1000);const n=ch.k==='부동산 경매'?1:1+Math.floor(R()*6);const st=t+(ch.k==='부동산 경매'?200:20+R()*40)*DAY;
+        for(let q=0;q<n;q++){const pt=st+q*30*DAY;if(pt>BASE)break;const a=Math.round(amt/n/1000)*1000;if(a<=0||d.bal<=0)break;const aa=Math.min(a,d.bal);
+          PAY.push({id:++pid,t:pt,key:d.key,amt:aa,type:PTYPE[ch.k]||'본인변제',dec:dc.id,staff:d.staff});EV.push({t:pt,key:d.key,item:'잔액',from:d.bal,to:d.bal-aa,src:'원자료'});d.bal-=aa;d.paid+=aa;work(d,pt+DAY,'입금 확인',2+Math.floor(R()*4),dc.id,true)}}
+    }
+    if(R()<.18){const n=1+Math.floor(R()*4);for(let q=0;q<n;q++){const pt=back(10+R()*700);const aa=Math.min(d.bal,Math.round(d.orig*(.005+R()*.03)/1000)*1000);if(aa<=0)continue;PAY.push({id:++pid,t:pt,key:d.key,amt:aa,type:'본인변제',dec:0,staff:d.staff});EV.push({t:pt,key:d.key,item:'잔액',from:d.bal,to:d.bal-aa,src:'원자료'});d.bal-=aa;d.paid+=aa}}
+    if(R()<.05&&d.stage<5)setStage(d,back(30+R()*500),5,'사건 조회');
+    const ct=back(5+R()*400);
+    if(d.paid>=d.orig*.9){setStage(d,ct,6,'직접');CLOSE.push({t:ct,key:d.key,why:'완제',got:d.paid})}
+    else if(R()<.07){const why=d.stage===5?'면책':pick(['화해 완료','시효 완성','매각']);setStage(d,ct,6,'직접');CLOSE.push({t:ct,key:d.key,why,got:d.paid})}
+  }
+}
+
+/* ---------- 업무.db 자료 → 화면 모양 ---------- */
+function fromServer(j){
+  REAL=true;BASE=(j.asof||Math.floor(Date.now()/DAY))*DAY;META=j;
+  SETTINGS=j.settings||SETTINGS;WAGE=SETTINGS.wage||600;
+  for(const a of ACTS){if(SETTINGS.costs&&SETTINGS.costs[a.k]!=null)a.c=SETTINGS.costs[a.k]}
+  const far=BASE+3650*DAY*3;
+  for(const r of j.D||[]){const [key,name,staff,port,age,sex,orig,bal,stage,sihyo,job,dep,home,call]=r;
+    DEB.push({key,name:name||key,book:port||'',staff:staff||'',age:age||'모름',sex:sex||'모름',orig:orig||bal||0,bal:bal||0,stage:stage||0,sihyo:sihyo!=null?sihyo*DAY:far,job:!!job,dep:!!dep,home:!!home,call:!!call,paid:0,stageAt:[]})}
+  DK=Object.fromEntries(DEB.map(d=>[d.key,d]));
+  for(const r of j.EV||[]){const [day,key,item,f,t,src]=r;EV.push({t:day*DAY,key,item,from:item==='잔액'?+f:f,to:item==='잔액'?+t:t,src})}
+  for(const r of j.DEC||[]){const [id,day,key,staff,rec,rec_ev,pick,follow,why,memo,basis,src,cost]=r;let b={};try{b=JSON.parse(basis||'{}')}catch(e){}
+    const d=DK[key]||{};DEC.push({id,t:day*DAY,key,staff:staff||d.staff||'',rec:rec||'-',recEv:rec_ev||0,pick:pick||'보류',follow:follow===null?null:!!follow,why:why||(src==='옮겨 옴'?'원자료의 지난 법조치':''),memo,
+      basis:Object.assign({bal:d.bal||0,job:d.job,dep:d.dep,home:d.home,stage:STAGES[d.stage||0]},b),cost:cost||0,src})}
+  for(const r of j.W||[]){const [id,at,min,staff,key,kind,auto,fixed,dec]=r;const t=at*60000,x=new Date(t);
+    WORK.push({id,t,time:String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0'),kind,min,staff,key,dec:dec||0,auto:!!auto,fixed:!!fixed})}
+  for(const r of j.P||[]){const [id,day,key,amt,type,dec,link]=r;PAY.push({id,t:day*DAY,key,amt,type,dec:dec||0,link,staff:(DK[key]||{}).staff||''})}
+  for(const r of j.C||[]){const [id,day,key,dec,item,amt,real]=r;COST.push({id,t:day*DAY,key,dec:dec||0,item,amt,real:!!real})}
+  for(const r of j.CL||[]){const [key,day,why,got]=r;CLOSE.push({t:day*DAY,key,why,got})}
+  SRV_TRASH=(j.TR||[]).map(r=>({id:r[0],at:r[1],by:r[2],kind:r[3],label:r[4],links:r[5],srv:true}));
+  const st=[...new Set(DEB.map(d=>d.staff).filter(Boolean))].sort();if(st.length)STAFF=st;
+  const bk=[...new Set(DEB.map(d=>d.book).filter(Boolean))].sort();BOOKS=bk;
+  /* 단계 이력: 바뀐 기록의 「단계」로 다시 세움 */
+  const evs=EV.filter(e=>e.item==='단계').slice().sort((a,b)=>a.t-b.t);
+  for(const e of evs){const d=DK[e.key];if(!d)continue;if(!d.stageAt.length)d.stageAt.push([0,Math.max(0,STAGES.indexOf(e.from))]);d.stageAt.push([e.t,Math.max(0,STAGES.indexOf(e.to))])}
+  for(const d of DEB)if(!d.stageAt.length)d.stageAt.push([0,d.stage]);
+  for(const p of PAY){const d=DK[p.key];if(d)d.paid+=p.amt}
+}
+
+/* ---------- 둘 다: 정렬 · 색인 · 결과 · 엔진 ---------- */
+function prepare(){
+  EV.sort((a,b)=>b.t-a.t);WORK.sort((a,b)=>b.t-a.t);DEC.sort((a,b)=>b.t-a.t);PAY.sort((a,b)=>b.t-a.t);CLOSE.sort((a,b)=>b.t-a.t);
+  for(let i=COST.length-1;i>=0;i--)if(COST[i].labor)COST.splice(i,1);
+  for(const w of WORK)COST.push({t:w.t,key:w.key,dec:w.dec,item:'인건비 ('+w.kind+')',amt:w.min*WAGE,real:w.auto,labor:1});
+  COST.sort((a,b)=>b.t-a.t);
+  DK=Object.fromEntries(DEB.map(d=>[d.key,d]));
+  for(const d of DEB)d.stageAt.sort((a,b)=>a[0]-b[0]);
+  DECBY=new Map(DEC.map(d=>[d.id,d]));
+  LASTEV=new Map();for(const e of EV)if(!LASTEV.has(e.key))LASTEV.set(e.key,e);
+  COSTBY=new Map();for(const c of COST)COSTBY.set(c.key,(COSTBY.get(c.key)||0)+c.amt);
+  recompute();
+}
+/* 결정마다: 기간 안 회수 · 인건비 · 결과 나왔는지 → 엔진 다시 배우기 */
+function recompute(){
+  const win=dc=>dc.pick==='부동산 경매'?(SETTINGS.window_auction||400):(SETTINGS.window||180);
+  for(const dc of DEC){dc.win=win(dc);dc.got=0;dc.labor=0;dc.done=BASE-dc.t>dc.win*DAY}
+  for(const p of PAY){const dc=p.dec&&DECBY.get(p.dec);if(dc&&p.t-dc.t<=dc.win*DAY&&p.t>=dc.t-DAY)dc.got+=p.amt}
+  for(const w of WORK){const dc=w.dec&&DECBY.get(w.dec);if(dc)dc.labor+=w.min*WAGE}
+  LEARN={};
+  for(const dc of DEC){if(!dc.done)continue;const d=DK[dc.key],a=AK[dc.pick];if(!d||!a)continue;const k=a.k+'|'+flagOf(a,d);
+    const L=LEARN[k]||(LEARN[k]={n:0,s:0,rate:0});L.n++;if(dc.got>0){L.s++;L.rate+=dc.got/Math.max(1,dc.basis.bal||d.orig||1)}}
+  PRIOR={};for(const a of ACTS){let n=0,s=0,r=0;for(const k in LEARN)if(k.startsWith(a.k+'|')){n+=LEARN[k].n;s+=LEARN[k].s;r+=LEARN[k].rate}PRIOR[a.k]={p:n?s/n:a.p,rate:s?r/s:a.m,n}}
+  ACTIVE=DEB.filter(d=>d.stage<5);
+  for(const d of ACTIVE){d.eng=engine(d);d.best=d.eng[0]}
+}
+const stageAt=(d,t)=>{let s=d.stageAt[0][1];for(const [x,v] of d.stageAt){if(x>t)break;s=v}return s};
+const BYKEY=k=>{const m=new Map();return a=>{if(!m.size)for(const x of a){const v=m.get(x[k]);v?v.push(x):m.set(x[k],[x])}return m}};
+
+/* ===== 엔진: 성과 DB에서 배운 확률로 예상 이익 ===== */
+function flagOf(a,d){return a.f?(d[a.f]?'예':'아니오'):'-'}
+function engine(d){
+  const out=ACTS.map(a=>{const L=LEARN[a.k+'|'+flagOf(a,d)]||{n:0,s:0,rate:0};
+    const p=(L.s+3*a.p*(a.f&&!d[a.f]?.3:1))/(L.n+3);const m0=a.m*(a.f&&!d[a.f]?.15:1);const rate=(L.rate+2*m0)/(L.s+2);const labor=(a.c?55:15)*WAGE;
+    const ev=Math.round(p*d.bal*rate-a.c-labor);
+    return {k:a.k,p,rate,n:L.n,exp:Math.round(d.bal*rate),cost:a.c,labor,ev,flag:a.f,flagv:flagOf(a,d)}});
+  if(d.stage<3){const enf=out.filter(o=>/압류|경매/.test(o.k));enf.sort((a,b)=>b.ev-a.ev);const nx=enf[0];
+    for(const o of enf)o.block='집행권원 먼저';
+    const jm=out.find(o=>o.k==='지급명령');jm.nextEv=nx.ev;jm.via=nx.k;jm.pOk=.85;jm.ev=Math.round(jm.pOk*Math.max(0,nx.ev)-jm.cost-jm.labor)}
+  out.sort((x,y)=>(!!x.block-!!y.block)||y.ev-x.ev);return out;
+}
+
+/* ===== 공통 표시 ===== */
+const won=n=>(n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('ko-KR')+'원';
+const man=n=>{const a=Math.abs(n),s=n<0?'−':'';if(a<1)return '0원';if(a>=1e8){const e=Math.floor(a/1e8),m=Math.round(a%1e8/1e4);return s+e+'억'+(m?' '+m.toLocaleString('ko-KR')+'만':'')}if(a>0&&a<1e4)return s+(Math.round(a/10)*10).toLocaleString('ko-KR')+'원';return s+Math.round(a/1e4).toLocaleString('ko-KR')+'만'};
+const pct=(x,d=1)=>(isFinite(x)?x*100:0).toFixed(d)+'%';
+const hm=m=>m>=60?Math.floor(m/60)+'시간 '+(m%60?m%60+'분':''):m+'분';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MONTHS=(n)=>{const a=[];const b=new Date(BASE);for(let i=n-1;i>=0;i--){const x=new Date(b.getFullYear(),b.getMonth()-i,1);a.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'))}return a};
+const inLast=(t,days)=>BASE-t<=days*DAY;
+function strategy(list){
+  const g={};
+  for(const dc of list){if(!dc.done)continue;const x=g[dc.pick]||(g[dc.pick]={k:dc.pick,n:0,s:0,got:0,cost:0,labor:0,fol:0});x.n++;if(dc.got>0)x.s++;x.got+=dc.got;x.cost+=dc.cost;x.labor+=dc.labor;if(dc.follow)x.fol++}
+  return Object.values(g).map(x=>Object.assign(x,{net:x.got-x.cost-x.labor,per:(x.got-x.cost-x.labor)/x.n})).sort((a,b)=>b.per-a.per);
+}
+
+/* ===== 그림 — 흑백, 막대 끝 둥글게, 마우스 올리면 숫자 ===== */
+const TIP=(()=>{const e=document.createElement('div');e.className='tip';document.body.appendChild(e);return e})();
+function tipShow(ev,html){TIP.innerHTML=html;TIP.style.display='block';const x=Math.min(ev.clientX+14,innerWidth-300);TIP.style.left=x+'px';TIP.style.top=(ev.clientY+14)+'px'}
+function tipHide(){TIP.style.display='none'}
+/* 쌓은 막대: rows=[{label, a, b, tip}] a=진한 것, b=회색 */
+function stackBars(id,rows,names){
+  const W=860,H=230,L=58,B=26,T=10,mx=Math.max(1,...rows.map(r=>r.a+r.b));
+  const step=(W-L-6)/rows.length,bw=Math.max(6,step-6);
+  const nice=v=>{const p=Math.pow(10,Math.floor(Math.log10(v)));return Math.ceil(v/p)*p};const top=nice(mx);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+  for(let i=0;i<=4;i++){const y=T+(H-T-B)*(1-i/4);s+=`<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--faint)">${man(top*i/4)}</text>`}
+  rows.forEach((r,i)=>{const x=L+i*step+3,h1=(H-T-B)*r.a/top,h2=(H-T-B)*r.b/top,y0=H-B;
+    if(r.a>0)s+=`<path d="${rpath(x,y0-h1,bw,h1,h2>0?0:3)}" fill="var(--ink)"/>`;
+    if(r.b>0)s+=`<path d="${rpath(x,y0-h1-h2-(r.a>0?2:0),bw,h2,3)}" fill="var(--mid)"/>`;
+    if(i%Math.ceil(rows.length/12)===0||i===rows.length-1)s+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--faint)">${r.label}</text>`;
+    s+=`<rect x="${L+i*step}" y="${T}" width="${step}" height="${H-T-B}" fill="transparent" data-i="${i}"/>`});
+  s+='</svg>';
+  const el=document.getElementById(id);el.innerHTML=`<div class="row" style="gap:14px;font-size:12.5px;color:var(--sub);margin-bottom:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--ink);margin-right:5px"></i>${names[0]}</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--mid);margin-right:5px"></i>${names[1]}</span></div>`+s;
+  el.querySelectorAll('rect[data-i]').forEach(rc=>{rc.addEventListener('mousemove',e=>tipShow(e,rows[+rc.dataset.i].tip));rc.addEventListener('mouseleave',tipHide)});
+}
+/* 위쪽만 둥근 막대 */
+function rpath(x,y,w,h,r){r=Math.min(r,h,w/2);if(h<=0)return'';return`M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`}
+function hbar(v,max){const w=max?Math.min(100,Math.abs(v)/max*100):0;return `<div class="bar"><i class="${v<0?'neg':''}" style="width:${w}%"></i></div>`}
+
+const $=s=>document.querySelector(s);
+let VIEW='home',ATAB='state',BOOK='모든 채권',ME='김민수',SEL=null,PICK=null,WHY='',OPEN={why:false,other:false},RUN=null,DONE=new Set(),HMODE='bal',HSTAGE=null,ANIM=true;
+const inBook=k=>BOOK==='모든 채권'||DK[k].book===BOOK;
+const F={stage:'전체',staff:'전체',q:'',sub:'list',ptab:'pay',dfol:'전체',wk:'전체',lim:200};
+const okStaff=k=>F.staff==='전체'||DK[k].staff===F.staff;
+const ICON={
+ home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+ list:'<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+ chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+ doc:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+ cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ bld:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6M3 21h18"/>',
+ pulse:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>'};
+const ico=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+const TABS=[['home','한눈에','home'],['today','오늘 할 일','list'],['an','분석','chart'],['data','자료 연결','link']];
+const RAIL=[['search','사건 조회'],['doc','법조치 서류 · 송달'],['cal','배당기일'],['shield','회생·파산'],['bld','경매'],['pulse','회수 분석 (원자료 넣기)']];
+/* 쉬운 말 풀이 */
+const EXPLAIN={
+ '예상 이익':'이 조치를 했을 때 평균적으로 남을 것으로 보는 돈이에요.<br>= 입금될 확률 × 입금 때 예상 금액 − 법 비용 − 인건비',
+ '실제 이익':'결정 뒤 6개월(경매 13개월) 동안 실제로 들어온 돈 − 법 비용 − 인건비',
+ '회수율':'기간 동안 들어온 돈 ÷ (남은 잔액 + 들어온 돈)',
+ '멈춤':'1년 전과 단계가 같은 채무자 비율. 높을수록 손이 안 간 곳이에요.',
+ '추천대로':'엔진이 1순위로 고른 조치를 그대로 한 결정'};
+const q=t=>`<span class="q" data-tip="${esc(EXPLAIN[t]||t)}">?</span>`;
+document.addEventListener('mouseover',e=>{const t=e.target.closest('[data-tip]');if(t)tipShow(e,t.dataset.tip)});
+document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(t)tipShow(e,t.dataset.tip)});
+document.addEventListener('mouseout',e=>{if(e.target.closest('[data-tip]'))tipHide()});
+
+/* 숫자 올라가기 */
+function countUp(root){root.querySelectorAll('[data-cnt]').forEach(el=>{const to=+el.dataset.cnt,f=el.dataset.fmt||'man',t0=performance.now(),d=900;
+ const fm=v=>f==='pct'?pct(v):f==='int'?Math.round(v).toLocaleString():f==='hm'?hm(Math.round(v)):man(v);
+ if(!ANIM){el.textContent=fm(to);return}
+ const st=n=>{const k=Math.min(1,(n-t0)/d),e=1-Math.pow(1-k,3);el.textContent=fm(to*e);if(k<1)requestAnimationFrame(st)};requestAnimationFrame(st)})}
+const cnt=(v,f='man')=>`<span data-cnt="${v}" data-fmt="${f}">${f==='pct'?pct(v):f==='int'?Math.round(v).toLocaleString():f==='hm'?hm(Math.round(v)):man(v)}</span>`;
+
+let QC=null,QK='';
+function myQueue(){const k=ME+'|'+BOOK;if(QC&&QK===k)return QC;QK=k;const a=ACTIVE.filter(d=>d.stage<5&&inBook(d.key)&&(ME==='팀 전체'||d.staff===ME));a.sort((x,y)=>y.best.ev-x.best.ev);return QC=a.slice(0,30)}
+function clock(){const s=Math.floor((Date.now()-RUN.start)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+setInterval(()=>{const e=$('#tmv');if(e&&RUN)e.textContent=clock()},1000);
+
+/* ======================= 한눈에 ======================= */
+function stageInfo(){
+ const deb=DEB.filter(d=>inBook(d.key)),y=back(365);
+ const S=STAGES.map((s,i)=>{const r=deb.filter(d=>d.stage===i);const stay=r.filter(d=>stageAt(d,y)===i).length;return {i,s,n:r.length,bal:r.reduce((a,d)=>a+d.bal,0),stay,rate:r.length?stay/r.length:0}});
+ for(const x of S){x.st=x.i===6?'done':x.i===5?'rehab':x.i===4?'money':x.rate>.6?'bad':x.rate>.4?'warn':'ok'}
+ const seg=[0,0,0,0,0];let toRe=0,toEnd=0;
+ for(const d of deb){const a=stageAt(d,y),b=d.stage;if(b===5&&a!==5)toRe++;else if(b===6&&a!==6)toEnd++;const bb=b===5||b===6?4:b;for(let k=a;k<bb&&k<4;k++)seg[k]++;}
+ return {S,seg,toRe,toEnd};
+}
+const POS=[[110,330],[235,245],[360,330],[485,245],[610,330],[430,455],[735,245]];
+const COLS={dark:{ok:['#33507a','#17253d','#8fb3e6'],bad:['#a8473a','#3a1a16','#e0705a'],warn:['#9c5a44','#33201a','#e3967a'],money:['#2f5fa7','#13284a','#7aa7f0'],done:['#56647a','#1b2433','#aab6c7'],rehab:['#4a5872','#1a2232','#9aa8bd']},
+ light:{ok:['#dbe4f2','#aebfd9','#3d5a85'],bad:['#f3d2c8','#d68a76','#b8452e'],warn:['#f6e0d6','#deaa94','#c9744f'],money:['#c6d6ee','#5b86c8','#1e3a6e'],done:['#e6eaf0','#c0c8d4','#56647a'],rehab:['#e3e8ef','#b4bfce','#7f8da3']}};
+let THEME='dark',COL=COLS.dark;
+function setTheme(t){THEME=t;COL=COLS[t];document.documentElement.dataset.theme=t;try{localStorage.setItem('tdb4-theme',t)}catch(e){}}
+function prism(cx,cy,a,h,c,glow,id){
+ const w=a*.866,t=`${cx},${cy-a*.5-h} ${cx+w},${cy-h} ${cx},${cy+a*.5-h} ${cx-w},${cy-h}`;
+ return `${glow?`<ellipse cx="${cx}" cy="${cy+6}" rx="${w*1.9}" ry="${a*1.15}" fill="url(#gl-${c[2].slice(1)})" opacity="${glow}"/>`:''}
+ <polygon points="${cx-w},${cy-h} ${cx},${cy+a*.5-h} ${cx},${cy+a*.5} ${cx-w},${cy}" fill="${c[1]}" stroke="${c[2]}" stroke-opacity=".35" stroke-width="1"/>
+ <polygon points="${cx},${cy+a*.5-h} ${cx+w},${cy-h} ${cx+w},${cy} ${cx},${cy+a*.5}" fill="${c[1]}" opacity=".72" stroke="${c[2]}" stroke-opacity=".35" stroke-width="1"/>
+ <polygon points="${t}" fill="url(#tp-${c[2].slice(1)})" stroke="${c[2]}" stroke-opacity=".9" stroke-width="1.2" ${glow?'filter="url(#blur)"':''} opacity="${glow?.55:0}"/>
+ <polygon points="${t}" fill="url(#tp-${c[2].slice(1)})" stroke="${c[2]}" stroke-width="1.2"/>
+ <polygon points="${t}" fill="url(#dots)" opacity=".55"/>`;
+}
+let HERO=null;
+function heroSVG(k){
+ const {S,seg,toRe,toEnd}=HERO;const key=HMODE==='bal'?'bal':'n';const mx=Math.max(1,...S.map(x=>x[key]));
+ const order=S.map(x=>x.i).sort((a,b)=>POS[a][1]-POS[b][1]);
+ const A=54;
+ let defs=`<defs><pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".8" fill="var(--dot)" opacity=".35"/></pattern>
+ <pattern id="grid" width="40" height="23.1" patternUnits="userSpaceOnUse" patternTransform="skewX(-60)"><path d="M0 0H40M0 0V23.1" stroke="var(--grid)" stroke-opacity=".05" fill="none"/></pattern>
+ <radialGradient id="vig" cx="50%" cy="55%" r="60%"><stop offset="0" stop-color="${THEME==='light'?'#edf1f6':'#0a1120'}" stop-opacity="0"/><stop offset="1" stop-color="${THEME==='light'?'#edf1f6':'#0a1120'}" stop-opacity="1"/></radialGradient>
+ <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>`;
+ for(const c of Object.values(COL)){const id=c[2].slice(1);defs+=`<linearGradient id="tp-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}" stop-opacity=".95"/><stop offset="1" stop-color="${c[1]}"/></linearGradient><radialGradient id="gl-${id}"><stop offset="0" stop-color="${c[2]}" stop-opacity=".55"/><stop offset="1" stop-color="${c[2]}" stop-opacity="0"/></radialGradient>`}
+ defs+='</defs>';
+ let s=`<svg class="map" viewBox="30 -10 780 545" preserveAspectRatio="xMidYMid meet">${defs}<rect x="-300" y="60" width="1500" height="600" fill="url(#grid)"/><rect x="-100" y="-100" width="1100" height="760" fill="url(#vig)"/>`;
+ /* 흐름 길 */
+ const path=[0,1,2,3,4,6];
+ for(let j=0;j<5;j++){const a=POS[path[j]],b=POS[path[j+1]],n=j<4?seg[j]:toEnd,wd=1+Math.min(5,n/12);
+   s+=`<path d="M${a[0]},${a[1]+16} Q${(a[0]+b[0])/2},${Math.max(a[1],b[1])+40} ${b[0]},${b[1]+16}" fill="none" stroke="var(--grid)" stroke-opacity=".08" stroke-width="${wd+6}" stroke-linecap="round"/>
+   <path d="M${a[0]},${a[1]+16} Q${(a[0]+b[0])/2},${Math.max(a[1],b[1])+40} ${b[0]},${b[1]+16}" fill="none" stroke="var(--flow)" stroke-opacity=".6" stroke-width="${Math.max(1.2,wd/2)}" stroke-dasharray="2 9" stroke-linecap="round" class="flow"/>
+   <text x="${(a[0]+b[0])/2}" y="${Math.max(a[1],b[1])+44}" text-anchor="middle" font-size="11.5" fill="var(--sub)">${n}명 →</text>`}
+ {const a=POS[2],b=POS[5];s+=`<path d="M${a[0]+10},${a[1]+30} Q${a[0]+40},${b[1]+10} ${b[0]-40},${b[1]+8}" fill="none" stroke="var(--flow2)" stroke-opacity=".6" stroke-width="1.3" stroke-dasharray="2 8" class="flow"/><text x="${b[0]-80}" y="${b[1]+40}" text-anchor="end" font-size="11.5" fill="var(--flow2)">${toRe}명 →</text>`}
+ const PINS=[];
+ for(const i of order){const x=S[i],[cx,cy]=POS[i];const h=(14+150*Math.sqrt(x[key]/mx))*k[i];const c=COL[x.st];
+   const glow=(x.st==='bad'?.5:x.st==='warn'?.35:x.st==='money'?.25:0)*(THEME==='light'?.45:1);
+   const sel=HSTAGE===i;
+   s+=`<g class="tile" data-i="${i}" style="cursor:pointer">${prism(cx,cy,A,h,c,glow*(.6+.4*Math.min(1,k[i])))}${sel?`<polygon points="${cx},${cy-A*.5-h-4} ${cx+A*.866+6},${cy-h} ${cx},${cy+A*.5-h+4} ${cx-A*.866-6},${cy-h}" fill="none" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="4 4"/>`:''}
+   <polygon points="${cx},${cy-A*.5-h} ${cx+A*.866},${cy-h} ${cx+A*.866},${cy+4} ${cx},${cy+A*.5+4} ${cx-A*.866},${cy+4} ${cx-A*.866},${cy-h}" fill="transparent"/>`;
+   PINS.push({i,x,cx,cy,h,c,pa:Math.min(1,Math.max(0,(k[i]-.7)/.3))});
+   s+='</g>'}
+ /* 이름표: 겹치면 위로 비켜 세움 */
+ const placed=[];
+ for(const P of PINS.sort((a,b)=>a.cx-b.cx)){const {x,cx,cy,h,c,pa}=P;if(pa<=0)continue;
+   const t1=`${x.s} · ${x.n}명`,t2=HMODE==='bal'?`잔액 ${man(x.bal)}`:`멈춤 ${pct(x.rate,0)}`;const tw=Math.max(...[t1,t2].map(t=>[...t].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?12.5:7),0)))+26;
+   let py=cy-A*.5-h-58;const bx=()=>({l:cx-tw/2,r:cx+tw/2,t:py,b:py+40});
+   for(let g=0;g<12;g++){const b=bx();const hit=placed.find(o=>o.l<b.r+4&&b.l<o.r+4&&o.t<b.b+4&&b.t<o.b+4);if(!hit)break;py=hit.t-46;}
+   placed.push(bx());const warm=x.st==='bad'||x.st==='warn';
+   s+=`<g opacity="${pa}" style="pointer-events:none"><line x1="${cx}" y1="${py+40}" x2="${cx}" y2="${cy-h}" stroke="${c[2]}" stroke-opacity=".7"/><circle cx="${cx}" cy="${cy-h}" r="3.5" fill="${c[2]}"/><circle cx="${cx}" cy="${cy-h}" r="8" fill="${c[2]}" opacity=".25"/>
+   <rect x="${cx-tw/2}" y="${py}" width="${tw}" height="40" rx="9" fill="var(--pin)" fill-opacity=".94" stroke="${c[2]}" stroke-opacity="${x.st==='ok'?.3:.7}"/>
+   ${warm?`<circle cx="${cx-tw/2+12}" cy="${py+14}" r="3" fill="${c[2]}"/>`:''}
+   <text x="${cx-tw/2+(warm?20:13)}" y="${py+18}" font-size="12.5" font-weight="700" fill="var(--text)">${t1}</text><text x="${cx-tw/2+13}" y="${py+33}" font-size="11" fill="var(--sub)">${t2}</text></g>`}
+ return s+'</svg>';
+}
+function drawHero(anim){
+ const box=$('#heroMap');if(!box)return;
+ const go1=k=>{box.innerHTML=heroSVG(k);box.querySelectorAll('.tile').forEach(g=>{const i=+g.dataset.i,x=HERO.S[i];
+   g.addEventListener('mousemove',e=>tipShow(e,`<b>${x.s}</b> · ${x.n}명<br>잔액 ${won(x.bal)}<br>1년 전과 같은 단계(멈춤) ${x.stay}명 · ${pct(x.rate,0)}<br><span style="opacity:.7">누르면 아래에 자세히</span>`));
+   g.addEventListener('mouseleave',tipHide);g.addEventListener('click',()=>{HSTAGE=HSTAGE===i?null:i;drawHero(false);drawCallout()})})};
+ if(!anim||!ANIM){go1(STAGES.map(()=>1));return}
+ const t0=performance.now();
+ const f=n=>{const k=STAGES.map((_,i)=>{const t=Math.min(1,Math.max(0,(n-t0-120-i*110)/900));return 1-Math.pow(1-t,3)});go1(k);if(k[6]<1)requestAnimationFrame(f)};requestAnimationFrame(f);
+}
+function drawCallout(){
+ const {S}=HERO;const el=$('#callout');if(!el)return;
+ let x=HSTAGE!=null?S[HSTAGE]:S.filter(s=>s.i<4).sort((a,b)=>b.stay*b.rate-a.stay*a.rate)[0];
+ const col=COL[x.st][2];
+ const advice={0:'아직 손대지 않은 채무자예요. 재산 단서가 있으면 지급명령부터.',1:'독촉만 하고 1년 넘게 그대로예요. 지급명령으로 넘길지 정해 주세요.',2:'소송이 길어지는 곳이에요. 사건 조회로 확정 여부를 확인하세요.',3:'확정은 됐는데 압류로 안 넘어간 채무자예요. 압류할 곳을 찾으세요.',4:'집행 중 — 입금이 들어오는 단계예요.',5:'회생·파산 중이라 멈춤. 폐지되면 다시 진행돼요.',6:'끝난 채무자예요.'}[x.i];
+ el.innerHTML=`<div class="k" style="color:${col}"><span class="dot" style="background:${col};box-shadow:0 0 8px ${col}"></span>${HSTAGE!=null?'고른 단계':x.st==='bad'?'가장 많이 멈춘 곳':'눈여겨볼 곳'}</div>
+  <h4>${x.s} — ${x.n}명 중 ${x.stay}명이 1년째 그대로</h4><p>${advice} 잔액 ${man(x.bal)}.</p>
+  <div class="row"><button class="btn sm pri" onclick="F.stage='${x.s}';F.sub='list';ATAB='state';go('an')">이 ${x.n}명 보기</button>${HSTAGE!=null?`<button class="btn sm" onclick="HSTAGE=null;drawHero(false);drawCallout()">처음 화면</button>`:''}</div>`;
+}
+/* ======================= 4차 — 밝은 금융 대시보드 틀 ======================= */
+ICON.bell='<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>';
+const NAV=[
+ ['업무',[['home','한눈에','home'],['today','오늘 할 일','list']]],
+ ['분석',[['an','분석 (4개 DB)','chart'],['data','자료 연결','link']]],
+ ['업무 도구',[['m-case','사건 조회','search'],['m-legal','서류 · 송달','doc'],['m-div','배당기일','cal'],['m-rehab','회생·파산','shield'],['m-auc','경매','bld'],['m-imp','원자료 넣기','pulse']]]];
+function badgeOf(k){
+ if(k==='today'){const q=myQueue();const n=q.length-[...DONE].filter(x=>q.some(d=>d.key===x)).length;return n?`<span class="bdg">${n}</span>`:''}
+ if(k==='m-case'){const n=CASES.filter(c=>c.bad).length;return n?`<span class="bdg r" data-tip="송달 안 됨 ${n}건">${n}</span>`:''}
+ if(k==='m-div'){const n=AUC.filter(a=>a.div>=BASE&&a.div-BASE<30*DAY).length;return n?`<span class="bdg a" data-tip="30일 안 배당기일 ${n}건">${n}</span>`:''}
+ if(k==='m-imp')return `<span class="bdg a" data-tip="05_재산이 지난달 자료예요">!</span>`;
+ return '';
+}
+function shell(){
+ $('#sb').innerHTML=`<div class="sbh"><svg width="28" height="28" viewBox="0 0 26 26"><rect x="2" y="13" width="5" height="11" rx="2" fill="url(#lg0)" opacity=".55"/><rect x="10.5" y="7" width="5" height="17" rx="2" fill="url(#lg0)" opacity=".8"/><rect x="19" y="2" width="5" height="22" rx="2" fill="url(#lg0)"/></svg><div><b>종합관리</b><span>채권 통합 플랫폼</span></div></div>
+ <label class="ws"><span class="dl">채권</span><select onchange="BOOK=this.value;QC=null;HSTAGE=null;draw(true)">${['모든 채권',...BOOKS].map(b=>`<option ${b===BOOK?'selected':''}>${b}</option>`).join('')}</select></label>
+ ${NAV.map(([g,items])=>`<div class="sbg">${g}</div>`+items.map(([k,n,i])=>`<button class="sbi ${VIEW===k?'on':''}" onclick="go('${k}')">${ico(i)}<span>${n}</span>${badgeOf(k)}</button>`).join('')).join('')}
+ <div style="flex:1"></div>
+ <button class="sbi ${VIEW==='m-set'?'on':''}" onclick="go('m-set')">${ico('gear')}<span>기준표 · 설정</span></button>
+ <div class="me"><div class="avatar">${ME==='팀 전체'?'팀':ME[0]}</div><div style="min-width:0"><b>${ME==='팀 전체'?'팀 전체':ME+' 님'}</b><select id="me" title="누구의 일을 볼지" onchange="ME=this.value;SEL=null;QC=null;draw(true)">${['팀 전체',...STAFF].map(s=>`<option value="${s}" ${s===ME?'selected':''}>${s==='팀 전체'?'팀 전체 보기':s+' 님 일 보기'}</option>`).join('')}</select></div></div>`;
+ $('#tm').innerHTML=RUN?`<span class="timer"><span class="dot"></span>${DK[RUN.key].name} · ${RUN.kind}<b id="tmv">${clock()}</b><button class="btn sm" onclick="stopRun()">끝내기</button></span>`:'';
+ $('#themeBtn').innerHTML=THEME==='dark'?'밝게':'어둡게';
+ $('#asofPill').innerHTML=`<span class="dot" style="background:var(--good)"></span>자료 기준일 ${iso(BASE)} · ${REAL?'업무.db':'예시 자료'}`;
+ const X=extCounts();const tc=[X.bad>0,X.div30>0,DEB.some(d=>d.stage===3),ACTIVE.some(d=>d.stage<5&&d.sihyo-BASE<365*DAY),true].filter(Boolean).length+1;
+ $('#bellBtn').innerHTML=`${ico('bell')}챙길 일 <span class="bdg r" style="margin-left:2px">${tc}</span>`;
+ $('#crumb').textContent=({home:'한눈에',today:'오늘 할 일',an:'분석',data:'자료 연결'})[VIEW]||(MODS[VIEW]||{}).n||'';
+}
+/* 찾기: 이름 · 채무자키 · 사건번호 */
+function search(v){const box=$('#qres');v=v.trim();if(!v){box.style.display='none';return}
+ const d=DEB.filter(x=>(x.name+x.key).includes(v)).slice(0,6),c=CASES.filter(x=>x.no.includes(v)).slice(0,4);
+ box.innerHTML=(d.length||c.length)?d.map(x=>`<button onclick="openD('${x.key}');$('#qres').style.display='none'"><b>${x.name}</b> <span class="dl">${x.key} · ${STAGES[x.stage]} · 잔액 ${man(x.bal)}</span></button>`).join('')+c.map(x=>`<button onclick="openD('${x.key}');$('#qres').style.display='none'"><b>${x.no}</b> <span class="dl">${x.kind} · ${DK[x.key].name} · ${x.st}</span></button>`).join(''):'<div class="dl" style="padding:10px 12px">찾는 채무자·사건이 없어요</div>';
+ box.style.display='block'}
+document.addEventListener('click',e=>{if(!e.target.closest('.srch'))$('#qres')&&($('#qres').style.display='none')});
+
+/* 작은 추이 그림 */
+function spark(vals,col){const W=120,H=34,mx=Math.max(...vals),mn=Math.min(...vals),rg=(mx-mn)||1;const p=vals.map((v,i)=>[i*(W/(vals.length-1)),H-3-(v-mn)/rg*(H-8)]);
+ return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><path d="M${p.map(x=>x.join(',')).join(' L')} L${W},${H} L0,${H}Z" fill="${col}" opacity=".12"/><path d="M${p.map(x=>x.join(',')).join(' L')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${p[p.length-1][0]}" cy="${p[p.length-1][1]}" r="3" fill="${col}"/></svg>`}
+
+let PM=12,FLAT=true;
+/* 한 계열로: 법조치로 받은 돈 = 파랑 명도 단계 · 스스로 갚은 돈 = 회청색 (경고 빼고 다른 색 안 씀) */
+const PTYPES=['급여 압류','예금 압류','배당','본인변제','분납'],PCOL=['#1e3a6e','#3d6fb8','#8fb0de','#8a99ad','#c5cdd9'];
+/* 한 번 훑어서 달·유형·업무 종류별로 모아 둠 (4만 명이어도 첫 화면이 빠르게) */
+let AGG=null,AGK='';
+function agg(){const k=BOOK+'|'+PAY.length+'|'+WORK.length;if(AGG&&AGK===k)return AGG;AGK=k;
+ const A={pm:new Map(),lm:new Map(),wm:new Map(),k30:new Map(),t12:new Map(),p12:0,pp:0,w30:0,n30:0};
+ for(const p of PAY){if(!inBook(p.key))continue;const m=ymOf(p.t);let r=A.pm.get(m);if(!r)A.pm.set(m,r=[0,0,0,0,0]);const j=PTYPES.indexOf(p.type);if(j>=0)r[j]+=p.amt;
+  if(p.dec)A.lm.set(m,(A.lm.get(m)||0)+p.amt);if(inLast(p.t,365)){A.p12+=p.amt;A.t12.set(p.type,(A.t12.get(p.type)||0)+p.amt)}else if(inLast(p.t,730))A.pp+=p.amt}
+ for(const w of WORK){if(!inBook(w.key))continue;const m=ymOf(w.t);A.wm.set(m,(A.wm.get(m)||0)+w.min);if(inLast(w.t,30)){A.k30.set(w.kind,(A.k30.get(w.kind)||0)+w.min);A.w30+=w.min;A.n30++}}
+ return AGG=A}
+function vHome(){
+ HERO=stageInfo();
+ const dec=DEC.filter(d=>inBook(d.key)),act=ACTIVE.filter(d=>d.stage<5&&inBook(d.key));
+ const A=agg(),ms=MONTHS(12),mv=ms.map(m=>(A.pm.get(m)||[0]).reduce((a,b)=>a+b,0));
+ const p12=A.p12,pp=A.pp;
+ const balNow=act.reduce((s,d)=>s+d.bal,0),rate=p12/Math.max(1,balNow+p12);
+ const wm=ms.map(m=>A.wm.get(m)||0),lm=ms.map(m=>A.lm.get(m)||0);
+ const ph=ms.map((m,i)=>wm[i]?lm[i]/(wm[i]/60):0),m12=wm.reduce((a,b)=>a+b,0),phAll=m12?lm.reduce((a,b)=>a+b,0)/(m12/60):0;
+ const done=dec.filter(d=>d.done),y=done.filter(d=>d.follow===true),n=done.filter(d=>d.follow===false);
+ const net=a=>a.reduce((s,d)=>s+d.got-d.cost-d.labor,0)/Math.max(1,a.length);
+ const fr=dec.filter(d=>d.follow===true).length/Math.max(1,dec.filter(d=>d.follow!=null).length);
+ const q=myQueue().filter(d=>!DONE.has(d.key));
+ const X=extCounts(),bad=X.bad,div30=X.div30;
+ const stall=HERO.S.filter(s=>s.i<4).sort((a,b)=>b.stay-a.stay)[0];
+ const st=strategy(dec),smx=Math.max(1,...st.map(x=>Math.abs(x.per)));
+ const R=34,C=2*Math.PI*R;
+ const delta=(v,b,inv)=>{const d=(v-b)/Math.max(1,Math.abs(b));const up=d>=0;return `<span class="dch ${up!==!!inv?'g':'r'}">${up?'▲':'▼'} ${pct(Math.abs(d),0)}</span>`};
+ const tasks=[
+  ['r','송달 안 됨',bad+'건','',REAL?'송달·보정 관리에 아직 끝나지 않은 것':`지급명령 송달이 폐문부재 등으로 안 됐어요`,'주소보정서 내기',"go('m-case')"],
+  [REAL?'a':'a',REAL?'배당 챙길 것':'30일 안 배당기일',div30+'건',X.div30amt?man(X.div30amt):'','채권계산서를 다시 확인할 때예요','계산서 확인',"go('m-div')"],
+  ['r',`${stall.s}에서 1년째 그대로`,stall.stay+'명',man(stall.bal),'사건 조회로 확정됐는지 먼저 확인','확정 여부 조회',`F.stage='${stall.s}';F.sub='list';ATAB='state';go('an')`],
+  ['a','확정됐는데 압류 안 함',DEB.filter(d=>d.stage===3&&inBook(d.key)).length+'명',man(DEB.filter(d=>d.stage===3&&inBook(d.key)).reduce((s,d)=>s+d.bal,0)),'집행권원이 있으니 압류할 곳을 찾을 차례','압류할 곳 찾기',"F.stage='확정';F.sub='list';ATAB='state';go('an')"],
+  ['a','시효 1년 안',act.filter(d=>d.sihyo-BASE<365*DAY).length+'명',man(act.filter(d=>d.sihyo-BASE<365*DAY).reduce((s,d)=>s+d.bal,0)),'시효가 끝나기 전에 중단 조치가 필요해요','시효 중단 조치',"F.stage='전체';F.sub='list';ATAB='state';go('an')"],
+  REAL?['g','원자료 맞춘 날',META.synced_at?String(META.synced_at).slice(0,10):'아직','','회수 분석 › 회수 자료 넣기로 새 달 자료를 넣으면 저절로 다시 맞춰요','자료 넣기',"go('m-imp')"]:['g','원자료 05_재산','지난달','','다음 달 자료를 넣기 전에 다시 담아 주세요','다시 담기',"go('m-imp')"],
+  ['n','결과 기다리는 결정',dec.filter(d=>!d.done).length+'건','','결정 뒤 6개월(경매 13개월)이 지나면 저절로 결과로 넘어가요','기다리기',"ATAB='dec';F.dfol='결과 기다림';go('an')"]];
+ return `<div class="h4">
+ <div class="hello fade"><div><h1>${ME==='팀 전체'?'팀 전체':ME+' 님'}, 좋은 아침이에요</h1><p>자료 기준일 ${iso(BASE)} (${'일월화수목금토'[new Date(BASE).getDay()]}) · ${BOOK} · 관리 중 ${act.length.toLocaleString()}명 · 잔액 ${man(balNow)}</p></div>
+  <div class="qa"><button class="btn pri" onclick="go('today')">${ico('list')}오늘 할 일 시작</button><button class="btn" onclick="go('m-imp')">${ico('pulse')}원자료 넣기</button><button class="btn" onclick="go('m-case')">${ico('search')}사건 조회</button><button class="btn" onclick="go('m-legal')">${ico('doc')}서류 만들기</button></div></div>
+ <div class="alert fade" style="animation-delay:.04s" id="t-alert"><span class="aic">!</span><span>${REAL?'송달·보정 남은 것':'송달 안 됨'} <b>${bad}건</b>, ${REAL?'배당 챙길 것':'30일 안 배당기일'} <b>${div30}건</b>, ${stall.s}에서 1년째 그대로인 <b>${stall.stay}명</b>이 있어요.</span><button class="lnk" onclick="document.getElementById('t-tasks').scrollIntoView({behavior:'smooth'})">챙길 일 보기 →</button></div>
+ <div class="kpis" id="t-kpi">
+  <div class="kp fade" style="animation-delay:.06s"><div class="kl">최근 12개월 회수 ${q2('회수율')}</div><div class="kv">${cnt(p12)}</div><div class="kf">${delta(p12,pp)}<span class="dl">그 전 12개월보다</span></div><div class="ksp">${spark(mv,'#3d6fb8')}</div></div>
+  <div class="kp fade" style="animation-delay:.09s"><div class="kl">회수율</div><div class="kv">${cnt(rate,'pct')}</div><div class="kf"><span class="dl">회수 ÷ (잔액 + 회수)</span></div><div class="ksp">${spark(mv.map(v=>v/Math.max(1,balNow)),'#5b86c8')}</div></div>
+  <div class="kp fade" style="animation-delay:.12s"><div class="kl">1시간에 회수 (생산성)</div><div class="kv">${cnt(phAll)}</div><div class="kf"><span class="dl">결정과 이어진 회수 ÷ 업무 ${hm(m12)}</span></div><div class="ksp">${spark(ph,'#8a99ad')}</div></div>
+  <div class="kp fade" style="animation-delay:.15s"><div class="kl">추천대로 했을 때 1건 실제 이익 ${q2('실제 이익')}</div><div class="kv" style="color:var(--good)">${cnt(net(y))}</div><div class="kf"><span class="dl">결과 나온 결정 ${y.length+n.length}건 기준</span></div>
+   <div class="ksp"><div class="cmpl"><span>추천대로 ${man(net(y))}</span><div class="cmp"><i style="width:100%"></i></div></div><div class="cmpl"><span>다르게 ${man(net(n))}</span><div class="cmp g"><i style="width:${Math.max(2,net(n)/Math.max(1,net(y))*100)}%"></i></div></div></div></div>
+ </div>
+ <div class="g2">
+  <div class="card c4 fade" style="animation-delay:.18s" id="t-rec"><div class="ch"><div><h3>돈이 들어온 흐름</h3><p>달마다 입금 · 유형별</p></div><div class="segl">${[12,24].map(m=>`<button class="${PM===m?'on':''}" onclick="PM=${m};drawPay()">${m}개월</button>`).join('')}</div></div>
+   <div class="lgd4">${PTYPES.map((t,i)=>(i===0?'<span class="grp">법조치로 받음</span>':i===3?'<span class="grp" style="margin-left:8px">스스로 갚음</span>':'')+`<span><i style="background:${PCOL[i]}"></i>${t}</span>`).join('')}</div><div id="payCh"></div></div>
+  <div class="card c4 fade" style="animation-delay:.21s" id="t-todo"><div class="ch"><div><h3>오늘 할 일</h3><p>예상 이익이 큰 순서 ${q2('예상 이익')}</p></div><span class="pill">${q.length}명</span></div>
+   <table class="t4"><thead><tr><th>채무자</th><th>다음 단계</th><th class="n">예상 이익</th></tr></thead><tbody>
+   ${q.slice(0,5).map(d=>`<tr onclick="SEL='${d.key}';go('today')"><td><b>${d.name}</b><div class="dl">${STAGES[d.stage]} · ${man(d.bal)}</div></td><td>${d.best.via?'지급명령 <span class="dl">→ '+d.best.via+'</span>':d.best.k}</td><td class="n"><b>${man(d.best.ev)}</b></td></tr>`).join('')}</tbody></table>
+   <button class="btn pri" style="width:100%;justify-content:center;margin-top:12px" onclick="go('today')">오늘 할 일 시작하기 →</button></div>
+ </div>
+ <div class="g2">
+  <div class="card c4 fade" style="animation-delay:.24s" id="t-hero"><div class="ch"><div><h3>채권 흐름</h3><p>단계별 채무자 · 높이 = ${HMODE==='bal'?'잔액':'사람 수'} · 빗금 = 1년째 그대로 ${q2('멈춤')}</p></div>
+    <div class="row" style="gap:6px"><div class="segl">${[['bal','잔액'],['n','사람']].map(([k,l])=>`<button class="${HMODE===k?'on':''}" onclick="HMODE='${k}';drawFlow(true)">${l}</button>`).join('')}</div><div class="segl">${[[true,'평면'],[false,'입체']].map(([k,l])=>`<button class="${FLAT===k?'on':''}" onclick="FLAT=${k};draw()">${l}</button>`).join('')}</div></div></div>
+   <div id="heroMap" style="position:relative;height:${FLAT?290:330}px"></div>
+   <div class="callout4" id="callout"></div></div>
+  <div class="card c4 fade" style="animation-delay:.27s"><div class="ch"><div><h3>결정 성과</h3><p>결과가 나온 결정 · 6개월(경매 13개월)</p></div></div>
+   <div class="ring"><svg width="92" height="92" viewBox="0 0 84 84"><circle cx="42" cy="42" r="${R}" fill="none" stroke="var(--soft)" stroke-width="8"/><circle cx="42" cy="42" r="${R}" fill="none" stroke="url(#lg0)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 42 42)" class="ringv" data-off="${C*(1-fr)}"/><text x="42" y="44" text-anchor="middle" font-size="17" font-weight="700" fill="var(--text)">${Math.round(fr*100)}%</text><text x="42" y="58" text-anchor="middle" font-size="8.5" fill="var(--faint)">추천대로 함</text></svg>
+    <div style="flex:1"><div class="dl">추천대로 · 1건 실제 이익</div><div style="font-size:20px;font-weight:700;color:var(--good)">${man(net(y))}</div><div class="dl" style="margin-top:6px">다르게 · 1건 실제 이익</div><div style="font-size:20px;font-weight:700">${man(net(n))}</div></div></div>
+   <div class="dl" style="margin:14px 0 4px">조치마다 1건 실제 이익</div>
+   ${st.map(x=>{const w=Math.abs(x.per)/smx*50;return `<div class="hb" data-tip="${x.k} ${x.n}건 · 입금된 비율 ${pct(x.s/x.n,0)}"><span>${x.k}</span><div class="tr"><span class="z" style="left:50%"></span><i style="${x.per>=0?`left:50%;width:${w}%;background:#3d6fb8`:`right:50%;width:${w}%;background:var(--bad)`}"></i></div><span class="v" style="color:${x.per<0?'var(--bad)':'var(--text)'}">${man(x.per)}</span></div>`}).join('')}</div>
+ </div>
+ <div class="card c4 fade" style="animation-delay:.3s" id="t-tasks"><div class="ch"><div><h3>챙길 일</h3><p>네 DB를 살펴 엔진이 모은 것 · 줄을 누르면 그 화면으로</p></div></div>
+  <table class="t4 tk"><thead><tr><th style="width:26px"></th><th>무엇</th><th class="n">얼마나</th><th class="n">관련 잔액</th><th>왜</th><th>다음 단계</th></tr></thead><tbody>
+  ${tasks.map(([c,a,b,m,why,nx,fn])=>`<tr onclick="${fn}"><td><span class="pd ${c}"></span></td><td><b>${a}</b></td><td class="n"><b>${b}</b></td><td class="n">${m||'<span class="dl">-</span>'}</td><td class="dl" style="white-space:normal">${why}</td><td><span class="nx">${nx} →</span></td></tr>`).join('')}</tbody></table></div>
+ <div class="g2 g2b">
+  <div class="card c4 fade" style="animation-delay:.33s"><div class="ch"><div><h3>시간을 쓴 곳</h3><p>최근 30일 · 업무 이력</p></div><span class="pill">${hm(A.w30)}</span></div>
+   ${(()=>{const K=['서류 작성','사건 조회','판단 검토','송달 보정','전화','입금 확인'];const v=K.map(k=>A.k30.get(k)||0);const mx=Math.max(1,...v);return K.map((k,i)=>`<div class="hb2"><span>${k}</span><div class="tr2"><i class="grow" style="width:${v[i]/mx*100}%"></i></div><span class="v">${hm(v[i])}</span></div>`).join('')})()}</div>
+  <div class="card c4 fade" style="animation-delay:.36s"><div class="ch"><div><h3>어떻게 들어왔나</h3><p>최근 12개월 입금 유형</p></div></div>
+   ${(()=>{const v=PTYPES.map(t=>A.t12.get(t)||0);const tot=Math.max(1,v.reduce((a,b)=>a+b,0));return `<div class="split">${v.map((x,i)=>`<i style="flex:${x};background:${PCOL[i]}" data-tip="${PTYPES[i]} ${won(x)}"></i>`).join('')}</div>`+PTYPES.map((t,i)=>`<div class="acc"><span><i style="background:${PCOL[i]}"></i>${t}</span><b class="n">${man(v[i])}</b><span class="dl n">${pct(v[i]/tot,0)}</span></div>`).join('')})()}</div>
+ </div></div>`;
+}
+const q2=q;
+function drawPay(){
+ const el=$('#payCh');if(!el)return;document.querySelectorAll('#t-rec .segl button').forEach(b=>b.classList.toggle('on',b.textContent===PM+'개월'));
+ const A=agg(),ms=MONTHS(PM);
+ const rows=ms.map(m=>(A.pm.get(m)||[0,0,0,0,0]).slice());
+ const tot=rows.map(r=>r.reduce((a,b)=>a+b,0)),mx=Math.max(1,...tot);
+ const W=720,H=Math.max(240,Math.min(420,Math.round((el.clientHeight||262)*W/Math.max(1,el.clientWidth)))),L=54,B=24,T=8,step=(W-L)/ms.length,bw=Math.min(30,step*.62);
+ const nice=v=>{const p=Math.pow(10,Math.floor(Math.log10(v)));return Math.ceil(v/p)*p};const top=nice(mx);
+ let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+ for(let i=0;i<=4;i++){const yy=T+(H-T-B)*(1-i/4);s+=`<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-8}" y="${yy+4}" text-anchor="end" font-size="10.5" fill="var(--faint)">${man(top*i/4)}</text>`}
+ rows.forEach((r,i)=>{let y0=H-B;const x=L+i*step+(step-bw)/2;const last=r.map((v,j)=>v>0?j:-1).filter(j=>j>=0).pop();
+  r.forEach((v,j)=>{if(v<=0)return;const h=Math.max(1,(H-T-B)*v/top);const yTop=y0-h;s+=j===last?`<path class="pb" style="animation-delay:${i*.02}s" d="${rpath(x,yTop,bw,h-(j===r.findIndex(z=>z>0)?0:0),4)}" fill="${PCOL[j]}"/>`:`<rect class="pb" style="animation-delay:${i*.02}s" x="${x}" y="${yTop}" width="${bw}" height="${h}" fill="${PCOL[j]}"/>`;y0=yTop-1.5});
+  if(PM===12||i%3===0||i===ms.length-1)s+=`<text x="${x+bw/2}" y="${H-7}" text-anchor="middle" font-size="10.5" fill="var(--faint)">${ms[i].slice(2).replace('-','.')}</text>`;
+  s+=`<rect x="${L+i*step}" y="${T}" width="${step}" height="${H-T-B}" fill="transparent" data-i="${i}"/>`});
+ el.innerHTML=s+'</svg>';
+ el.querySelectorAll('rect[data-i]').forEach(rc=>{const i=+rc.dataset.i;rc.addEventListener('mousemove',e=>tipShow(e,`<b>${ms[i]}</b> · 합 ${won(tot[i])}<br>`+PTYPES.map((t,j)=>`<span style="color:${PCOL[j]}">■</span> ${t} ${won(rows[i][j])}`).join('<br>')));rc.addEventListener('mouseleave',tipHide)});
+}
+/* 평면 흐름: 단계 막대 + 1년째 그대로(빗금) + 넘어간 사람 */
+function flowFlat(k){
+ const {S,seg,toRe,toEnd}=HERO;const key=HMODE==='bal'?'bal':'n';const order=[0,1,2,3,4,6,5];const mx=Math.max(1,...S.map(x=>x[key]));
+ const W=760,H=290,base=228,top=60,colW=W/order.length,bw=58;
+ const C={ok:['#a9bedd','#3d5a85'],bad:['#a9bedd','#b8452e'],warn:['#a9bedd','#c9744f'],money:['#2f5fa7','#1e3a6e'],done:['#c5cdd9','#56647a'],rehab:['#dde3ec','#7f8da3']};
+ let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><defs><pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f6e2db"/><line x1="0" y1="0" x2="0" y2="6" stroke="#c9744f" stroke-width="2"/></pattern></defs>`;
+ s+=`<line x1="10" x2="${W-10}" y1="${base}" y2="${base}" stroke="var(--line2)"/>`;
+ s+=`<line x1="${colW*6-2}" x2="${colW*6-2}" y1="${top-30}" y2="${base+40}" stroke="var(--line2)" stroke-dasharray="3 4"/>`;
+ order.forEach((i,c)=>{const x=S[i];const cx=c*colW+colW/2;const h=(10+(base-top-10)*Math.sqrt(x[key]/mx))*k;const hs=h*x.rate;const col=C[x.st];const sel=HSTAGE===i;
+  s+=`<g class="tile" data-i="${i}" style="cursor:pointer"><rect x="${cx-bw/2-8}" y="${top-34}" width="${bw+16}" height="${base-top+70}" rx="10" fill="${sel?'rgba(var(--gt),.10)':'transparent'}"/>`;
+  s+=`<path d="${rpath(cx-bw/2,base-h,bw,h-hs,5)}" fill="${col[0]}"/>`;
+  if(hs>0)s+=`<rect x="${cx-bw/2}" y="${base-hs}" width="${bw}" height="${hs}" fill="${x.i<4?'url(#hat)':col[0]}" opacity="${x.i<4?1:.85}"/>`;
+  s+=`<text x="${cx}" y="${base-h-24}" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">${x.s}</text><text x="${cx}" y="${base-h-9}" text-anchor="middle" font-size="11" fill="var(--sub)">${x.n}명 · ${man(x.bal)}</text>`;
+  if(x.i<4)s+=`<text x="${cx}" y="${base+18}" text-anchor="middle" font-size="11" font-weight="${x.st==='bad'?700:400}" fill="${x.st==='bad'?'var(--bad)':x.st==='warn'?'var(--warn)':'var(--faint)'}">멈춤 ${pct(x.rate,0)}</text>`;
+  else s+=`<text x="${cx}" y="${base+18}" text-anchor="middle" font-size="11" fill="var(--faint)">${x.i===4?'입금 단계':x.i===6?'끝남':'법적 멈춤'}</text>`;
+  s+='</g>'});
+ for(let c=0;c<5;c++){const n=c<4?seg[c]:toEnd;const x1=c*colW+colW/2+bw/2+4,x2=(c+1)*colW+colW/2-bw/2-4;s+=`<path d="M${x1},${base+34} L${x2-4},${base+34}" stroke="var(--faint)" stroke-width="1.2" marker-end="url(#ar)"/><text x="${(x1+x2)/2}" y="${base+50}" text-anchor="middle" font-size="10.5" fill="var(--sub)">${n}명</text>`}
+ s=s.replace('</defs>','<marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="var(--faint)"/></marker></defs>');
+ s+=`<text x="${6*colW+colW/2}" y="${base+50}" text-anchor="middle" font-size="10.5" fill="var(--sub)">들어옴 ${toRe}명</text>`;
+ return s+'</svg>';
+}
+function drawFlow(anim){
+ document.querySelectorAll('#t-hero .segl')[0]?.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(HMODE==='bal')));
+ if(!FLAT){drawHero(anim);return}
+ const box=$('#heroMap');if(!box)return;
+ const one=k=>{box.innerHTML=flowFlat(k);box.querySelectorAll('.tile').forEach(g=>{const i=+g.dataset.i,x=HERO.S[i];
+   g.addEventListener('mousemove',e=>tipShow(e,`<b>${x.s}</b> · ${x.n}명<br>잔액 ${won(x.bal)}<br>1년째 그대로 ${x.stay}명 · ${pct(x.rate,0)}`));g.addEventListener('mouseleave',tipHide);
+   g.addEventListener('click',()=>{HSTAGE=HSTAGE===i?null:i;drawFlow(false);drawCallout()})})};
+ if(!anim||!ANIM){one(1);return}
+ const t0=performance.now();const f=n=>{const t=Math.min(1,(n-t0)/800);one(1-Math.pow(1-t,3));if(t<1)requestAnimationFrame(f)};requestAnimationFrame(f);
+}
+function afterHome(){
+ drawPay();drawFlow(true);drawCallout();
+ if(ANIM)document.querySelectorAll('.grow').forEach((g,i)=>{const w=g.style.width;g.style.width='0';g.style.transition=`width .8s cubic-bezier(.2,.7,.2,1) ${.3+i*.04}s`;requestAnimationFrame(()=>requestAnimationFrame(()=>g.style.width=w))});
+ const r=$('.ringv');if(r){r.style.transition=ANIM?'stroke-dashoffset 1.1s cubic-bezier(.2,.7,.2,1) .3s':'';requestAnimationFrame(()=>requestAnimationFrame(()=>r.style.strokeDashoffset=r.dataset.off))}
+}
+
+/* 바로 볼 일 숫자 — 프로그램 안이면 송달·보정 관리 · 배당 관리에서, 시연이면 예시 목록에서 */
+function extCounts(){
+  if(REAL)return {bad:+(EXT.dlv||0),div30:+((EXT.dv||{}).today||0),div30amt:0};
+  const a=AUC.filter(x=>x.div>=BASE&&x.div-BASE<30*DAY);return {bad:CASES.filter(c=>c.bad).length,div30:a.length,div30amt:a.reduce((s,x)=>s+x.exp,0)};
+}
+
+/* ======================= 오늘 할 일 ======================= */
+function vToday(){
+ const qq=myQueue();if(!SEL||!qq.find(d=>d.key===SEL))SEL=(qq.find(d=>!DONE.has(d.key))||qq[0]||{}).key;
+ const d=DK[SEL];
+ return `<div class="td">
+ <div class="pn qlist fade"><div class="qhd"><div class="bt" style="margin:0">오늘 할 일 <span class="r">${qq.length-[...DONE].filter(k=>qq.some(x=>x.key===k)).length}명 남음</span></div>
+  <div class="dl" style="margin-top:4px">엔진이 예상 이익이 큰 순서로 골랐어요. 위에서부터 하면 돼요.</div>${(()=>{const dn=[...DONE].filter(k=>qq.some(x=>x.key===k)).length;return `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><div style="flex:1;height:6px;border-radius:4px;background:rgba(var(--wt),.06);overflow:hidden"><i style="display:block;height:100%;width:${dn/Math.max(1,qq.length)*100}%;background:linear-gradient(90deg,#24457a,#3b6fd1)"></i></div><span class="dl">${dn} / ${qq.length} 끝</span></div>`})()}</div>
+  <div class="qsc">${qq.map((x,i)=>`<div class="qi ${x.key===SEL?'on':''} ${DONE.has(x.key)?'dn':''}" onclick="pickD('${x.key}')"><span class="rk">${DONE.has(x.key)?'✓':i+1}</span><div><div class="nm">${x.name}</div><div class="s">${STAGES[x.stage]} · 잔액 ${man(x.bal)}</div><div class="s" style="color:var(--sub)">${x.best.via?'지급명령 → '+x.best.via:x.best.k}</div></div><div class="ev">${man(x.best.ev)}<small>예상 이익</small></div></div>`).join('')}</div></div>
+ <div class="dec fade" style="animation-delay:.05s">${d?decide(d):''}</div>
+ <div class="pn fade" style="animation-delay:.1s;display:flex;flex-direction:column;padding:0;min-height:0">${d?story(d):''}</div>
+ </div>`;
+}
+function decide(d){
+ const e=d.eng,rec=e[0],ch=PICK||rec.k,c=e.find(x=>x.k===ch);
+ const py=PAY.filter(p=>p.key===d.key),wk=WORK.filter(w=>w.key===d.key);
+ const left=Math.round((d.sihyo-BASE)/DAY);
+ const f=rec.flag?({job:'직장',dep:'예금',home:'부동산',call:'통화'}[rec.flag]+(rec.flagv==='예'?'이 있고':'이 없고')):'';
+ const why=rec.via?`아직 판결이 확정되지 않아(${STAGES[d.stage]}) 바로 압류는 못 해요. <b>지급명령으로 확정</b>받은 뒤 <b>${rec.via}</b>로 이어가는 것이 가장 남는 길이에요.`
+   :`${f?f+', ':''}비슷한 채무자 <b>${rec.n}명</b> 중 <b>${pct(rec.p,0)}</b>가 이 조치 뒤 입금했어요.`;
+ const emx=Math.max(1,...e.map(x=>Math.max(0,x.ev)));
+ return `<div class="pn"><div class="who"><h2>${d.name}</h2><span class="m">${d.key} · ${d.book} · ${d.age} ${d.sex} · 담당 ${d.staff}</span></div>
+  <div class="chips"><div class="fc">단계<b>${STAGES[d.stage]}</b></div><div class="fc">잔액<b>${man(d.bal)}</b></div><div class="fc ${left<365?'warn':''}">시효까지<b>${left.toLocaleString()}일</b></div><div class="fc">재산 단서<b>${[d.job?'직장':'',d.dep?'예금':'',d.home?'부동산':''].filter(Boolean).join(' · ')||'없음'}</b></div><div class="fc">지금까지 회수<b>${man(py.reduce((s,p)=>s+p.amt,0))}</b></div></div></div>
+ <div class="rec"><div class="lb">엔진 추천</div><div class="act">${rec.k}</div>${rec.via?`<div class="via">확정되면 → ${rec.via}</div>`:''}
+  <div class="num"><div>예상 이익 ${q('예상 이익')}<b style="color:var(--acc)">${man(rec.ev)}</b></div><div>${rec.via?'확정될 확률':'입금될 확률'}<b>${pct(rec.via?rec.pOk:rec.p,0)}</b></div><div>드는 돈 (비용+인건비)<b>${man(rec.cost+rec.labor)}</b></div></div>
+  <div class="why">${why}</div>
+  <div class="acts"><button class="btn pri lg" onclick="PICK=null;saveDec()">추천대로 진행<span class="kbd">Enter</span></button><button class="btn lg" onclick="OPEN.other=!OPEN.other;draw()">${OPEN.other?'다른 조치 닫기':'다른 조치 고르기'}</button><button class="btn lg" onclick="skip()">오늘은 넘기기<span class="kbd">→</span></button></div></div>
+ ${OPEN.other?`<div class="pn"><div class="bt" style="margin:0">다른 조치 고르기 <span class="r">막대 = 예상 이익</span></div>
+  <div class="opts">${e.map(x=>x.block?`<div class="op off"><div class="t1"><span>${x.k}</span><span class="tag">${x.block}</span></div><div class="t2">판결 확정 뒤에 할 수 있어요</div></div>`:`<div class="op ${x.k===ch?'on':''}" onclick="PICK='${x.k}';draw()"><div class="t1"><span>${x.k}${x.k===rec.k?' <span class="tag ink">추천</span>':''}</span><span>${man(x.ev)}</span></div><div class="t2">${x.via?'확정 '+pct(x.pOk,0)+' → '+x.via:'입금될 확률 '+pct(x.p,0)+' · 비슷한 '+x.n+'명'}</div><div class="bar"><i style="width:${Math.max(0,x.ev)/emx*100}%"></i></div></div>`).join('')}</div>
+  ${ch!==rec.k?`<div style="margin-top:14px;font-size:13px;font-weight:600">왜 다르게 하나요? <span class="faint" style="font-weight:400">하나만 고르면 돼요 — 모이면 엔진을 고치는 데 써요</span></div><div class="rs">${NOTFOLLOW.concat(['그 밖']).map(r=>`<button class="chip ${WHY===r?'on':''}" onclick="WHY='${r}';draw()">${r}</button>`).join('')}</div>`:''}
+  <textarea id="memo" placeholder="메모 (안 써도 돼요)"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveDec()" ${ch!==rec.k&&!WHY?'disabled style="opacity:.35;pointer-events:none"':''}>「${ch}」로 진행</button>${ch!==rec.k&&!WHY?'<span class="dl">이유를 하나 골라 주세요</span>':''}</div></div>`:''}
+ <div class="more2"><button onclick="OPEN.why=!OPEN.why;draw()">${OPEN.why?'▾':'▸'} 이 숫자는 어떻게 나왔나요?<span>계산 풀어 보기</span></button>${OPEN.why?`<div class="in">
+  <div class="calc">${rec.via?`<span class="x"><small>확정될 확률</small><b>${pct(rec.pOk,0)}</b></span><span class="eq">×</span><span class="x"><small>그다음 ${rec.via}</small><b>${man(rec.nextEv)}</b></span>`:`<span class="x"><small>입금될 확률</small><b>${pct(rec.p,0)}</b></span><span class="eq">×</span><span class="x"><small>입금 때 예상</small><b>${man(rec.exp)}</b></span>`}<span class="eq">−</span><span class="x"><small>법 비용</small><b>${man(rec.cost)}</b></span><span class="eq">−</span><span class="x"><small>인건비</small><b>${man(rec.labor)}</b></span><span class="eq">=</span><span class="x res"><small>예상 이익</small><b>${man(rec.ev)}</b></span></div>
+  <div class="dl" style="line-height:1.7">· 확률: 같은 조치를 했던 비슷한 채무자(같은 재산 단서)의 실제 결과 — 성과 DB<br>· 인건비: 이 조치에 평소 걸린 시간 × 1분 ${WAGE}원 — 업무 이력 DB<br>· 비슷한 사례가 적으면 기준값 쪽으로 당겨서 계산해요</div></div>`:''}</div>`;
+}
+function story(d){
+ const it=[];
+ EV.filter(e=>e.key===d.key).forEach(e=>it.push({t:e.t,c:'s',l:'상태',h:`${e.item} ${typeof e.from==='number'?man(e.from):e.from} → <b>${typeof e.to==='number'?man(e.to):e.to}</b>`,m:e.src}));
+ WORK.filter(w=>w.key===d.key).forEach(w=>it.push({t:w.t,c:'w',l:'업무',h:`${w.kind} <b>${w.min}분</b>`,m:w.staff}));
+ DEC.filter(x=>x.key===d.key).forEach(x=>it.push({t:x.t,c:'j',l:'결정',h:`<b>${x.pick}</b>${x.follow?' · 추천대로':' · '+x.why}`,m:x.done?'실제 이익 '+man(x.got-x.cost-x.labor):'결과 기다리는 중'}));
+ PAY.filter(p=>p.key===d.key).forEach(p=>it.push({t:p.t,c:'p',l:'입금',h:`${p.type} <b>${won(p.amt)}</b>`,m:p.dec?'결정과 이어짐':''}));
+ it.sort((a,b)=>b.t-a.t);
+ return `<div style="padding:14px 16px 6px;border-bottom:1px solid var(--line)"><div class="bt" style="margin:0">이 사람 이야기<span class="r">${it.length}개 기록</span></div><div class="lgd" style="margin-top:8px"><span><i style="background:var(--acc2)"></i>상태</span><span><i style="background:var(--sub)"></i>업무</span><span><i style="background:var(--acc)"></i>결정</span><span><i style="background:var(--good)"></i>입금</span></div></div>
+ <div class="tlv">${it.length?it.slice(0,40).map(x=>`<div class="te"><span class="mk ${x.c}">${x.l}</span><div class="tx">${x.h}<div class="d">${iso(x.t)}${x.m?' · '+x.m:''}</div></div></div>`).join(''):empty(d)}</div>`;
+}
+function empty(d){const r=d.best,a=AK[r.via?r.via:r.k];const sim=DEC.filter(x=>x.done&&x.pick===a.k&&(!a.f||DK[x.key][a.f]===d[a.f]));const ok=sim.filter(x=>x.got>0);
+ return `<div class="dl" style="padding:14px 0 6px;font-size:13px;color:var(--sub)">아직 이 사람 기록이 없어요. 오늘 결정이 <b style="color:var(--text)">첫 기록</b>이 돼요.</div>
+ <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:8px"><div style="font-size:12px;color:var(--faint)">대신, 비슷한 채무자들은 — ${a.k}${a.f?' · '+({job:'직장',dep:'예금',home:'부동산',call:'통화'}[a.f])+(d[a.f]?' 있음':' 없음'):''}</div>
+ <div style="display:flex;gap:18px;margin-top:8px"><div><div class="big" style="font-size:22px">${sim.length}<small>명</small></div><div class="dl">해 봤어요</div></div><div><div class="big" style="font-size:22px;color:var(--good)">${pct(ok.length/Math.max(1,sim.length),0)}</div><div class="dl">입금됐어요</div></div><div><div class="big" style="font-size:22px">${man(ok.reduce((s,x)=>s+x.got,0)/Math.max(1,ok.length))}</div><div class="dl">입금된 사람 평균</div></div></div></div>
+ <div style="margin-top:14px;font-size:12.5px;color:var(--faint);line-height:1.8">여기에 쌓이는 것<br><span class="mk s" style="display:inline-grid;width:auto;height:auto;padding:1px 7px;border-radius:6px;margin-right:6px">상태</span>단계·잔액·시효가 바뀔 때 (원자료·사건 조회)<br><span class="mk w" style="display:inline-grid;width:auto;height:auto;padding:1px 7px;border-radius:6px;margin-right:6px">업무</span>서류·조회·전화에 쓴 시간 (저절로 잼)<br><span class="mk j" style="display:inline-grid;width:auto;height:auto;padding:1px 7px;border-radius:6px;margin-right:6px">결정</span>오늘처럼 고른 조치와 이유<br><span class="mk p" style="display:inline-grid;width:auto;height:auto;padding:1px 7px;border-radius:6px;margin-right:6px">입금</span>들어온 돈 — 어느 결정 덕분인지 이어 둠</div>`}
+function pickD(k){SEL=k;PICK=null;WHY='';OPEN={why:false,other:false};draw()}
+function nextD(){const qq=myQueue();const n=qq.find(x=>!DONE.has(x.key));if(n)pickD(n.key);else draw()}
+function skip(){DONE.add(SEL);toast(`<b>${DK[SEL].name}</b> 님은 오늘 넘겼어요. 내일 목록에 다시 나와요.`);nextD()}
+async function saveDec(){
+ const d=DK[SEL],e=d.eng,rec=e[0],ch=PICK||rec.k,c=e.find(x=>x.k===ch);
+ if(ch!==rec.k&&!WHY)return;
+ const memo=(($('#memo')||{}).value||'').trim();
+ const dc={id:-(Date.now()),memo,t:BASE,key:d.key,staff:d.staff,rec:rec.k,recEv:rec.ev,pick:ch,follow:ch===rec.k,why:ch===rec.k?'추천대로':WHY,basis:{bal:d.bal,job:d.job,dep:d.dep,home:d.home,stage:STAGES[d.stage]},got:0,cost:AK[ch].c,labor:0,done:false};
+ if(REAL){try{dc.id=await srv('tdb_decide',{d:{dkey:d.key,pick:ch,rec:rec.k,rec_ev:rec.ev,follow:ch===rec.k,why:dc.why,memo,staff:d.staff,basis:dc.basis,day:Math.floor(BASE/DAY)}})}catch(e){return}
+  if(AK[ch].c)COST.unshift({t:BASE,key:d.key,dec:dc.id,item:ch+' 법 비용',amt:AK[ch].c,real:false})}
+ DEC.unshift(dc);DECBY.set(dc.id,dc);QC=null;if(RUN)stopRun(true);
+ RUN={key:d.key,kind:ch==='보류'?'판단 검토':ch==='분납 약정'?'전화':'서류 작성',start:Date.now(),dec:dc.id};
+ DONE.add(d.key);
+ toast(`<b>${d.name} · ${ch}</b> 결정을 남겼어요. 위에서 「${RUN.kind}」 시간을 재고 있어요.`,'다음 사람 →');
+ nextD();
+}
+function stopRun(silent){if(!RUN)return;const min=Math.max(1,Math.round((Date.now()-RUN.start)/60000));const w={id:-(Date.now()),t:REAL?Date.now():BASE,time:new Date().toTimeString().slice(0,5),kind:RUN.kind,min,staff:DK[RUN.key].staff,key:RUN.key,dec:RUN.dec,auto:true};WORK.unshift(w);
+ if(REAL)srv('tdb_work_add',{w:{dkey:w.key,kind:w.kind,minutes:min,decision_id:w.dec>0?w.dec:null,staff:w.staff,auto:true,at:Math.floor(Date.now()/60000)}}).then(id=>{w.id=id}).catch(()=>{});if(!silent)toast(`업무 이력에 <b>${DK[RUN.key].name} · ${RUN.kind} ${min}분</b>을 남겼어요.`);RUN=null;shell()}
+let TT=null;function toast(h){const o=document.querySelector('.toast');if(o)o.remove();const t=document.createElement('div');t.className='toast';t.innerHTML=`<span class="ok">✓</span><span>${h}</span>`;document.body.appendChild(t);clearTimeout(TT);TT=setTimeout(()=>t.remove(),4200)}
+document.addEventListener('keydown',e=>{if(VIEW!=='today'||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;if(e.key==='Enter'&&!OPEN.other){e.preventDefault();PICK=null;saveDec()}if(e.key==='ArrowRight'){e.preventDefault();skip()}});
+
+/* ======================= 분석 (네 DB) ======================= */
+function head(t,p,right=''){return `<div class="top"><div><h1>${t}</h1><p>${p}</p></div><div class="r">${right}</div></div>`}
+function staffChips(){return ['전체',...STAFF].map(s=>`<button class="chip ${F.staff===s?'on':''}" onclick="F.staff='${s}';draw()">${s==='전체'?'담당 전체':s}</button>`).join('')}
+/* 분석 › 4개 DB 표 화면 (1안에서 옮겨 옴) */
+/* ---------------- 채권 상태 ---------------- */
+function vState(){
+  const deb=DEB.filter(d=>inBook(d.key)&&okStaff(d.key));
+  const act=deb.filter(d=>d.stage<6);
+  const y=back(365);
+  const M=STAGES.map(()=>STAGES.map(()=>0));for(const d of deb)M[stageAt(d,y)][d.stage]++;
+  const soon=act.filter(d=>d.stage<5&&d.sihyo-BASE<365*DAY).length;
+  const tabs=`<div class="tabs"><button class="chip ${F.sub==='list'?'on':''}" onclick="F.sub='list';draw()">채무자 지금 상태</button><button class="chip ${F.sub==='ev'?'on':''}" onclick="F.sub='ev';draw()">바뀐 기록</button><button class="chip ${F.sub==='mx'?'on':''}" onclick="F.sub='mx';draw()">1년 동안 단계 이동</button></div>`;
+  let body='';
+  if(F.sub==='list'){
+    let rows=deb.filter(d=>(F.stage==='전체'||STAGES[d.stage]===F.stage)&&(!F.q||(d.name+d.key).includes(F.q)));
+    rows.sort((a,b)=>b.bal-a.bal);
+    body=`<div class="filters">${['전체',...STAGES].map(s=>`<button class="chip ${F.stage===s?'on':''}" onclick="F.stage='${s}';draw()">${s==='전체'?'단계 전체':s}</button>`).join('')}<input placeholder="이름·채무자키 찾기" value="${esc(F.q)}" oninput="F.q=this.value;draw(1)"></div>
+    <div class="tw"><table class="t"><thead><tr><th>채무자</th><th>채권</th><th>담당</th><th>단계</th><th class="n">원금</th><th class="n">잔액</th><th>시효 끝</th><th>재산 단서</th><th>최근 변화</th><th>엔진 다음 조치</th></tr></thead><tbody>
+    ${rows.slice(0,F.lim).map(d=>{const e=LASTEV.get(d.key);return `<tr class="click" onclick="openD('${d.key}')"><td><b>${d.name}</b> <span class="faint">${d.key}</span><div class="faint" style="font-size:12px">${d.age} · ${d.sex}</div></td><td>${d.book}</td><td>${d.staff}</td><td>${STAGES[d.stage]}</td><td class="n">${man(d.orig)}</td><td class="n"><b>${man(d.bal)}</b></td><td class="dt">${d.stage<5?iso(d.sihyo):'-'}${d.stage<5&&d.sihyo-BASE<365*DAY?' <span class="tag ink">1년 안</span>':''}</td><td>${[d.job?'직장':'',d.dep?'예금':'',d.home?'부동산':''].filter(Boolean).join(' · ')||'<span class="faint">없음</span>'}</td><td class="w">${e?`${iso(e.t)} ${e.item} <span class="src">${e.src}</span>`:'<span class="faint">-</span>'}</td><td>${d.best?`${d.best.k} <span class="faint">${man(d.best.ev)}</span>`:'<span class="faint">-</span>'}</td></tr>`}).join('')}
+    </tbody></table></div>${more(rows.length)}`;
+  } else if(F.sub==='ev'){
+    const rows=EV.filter(e=>inBook(e.key)&&okStaff(e.key)&&(!F.q||(DK[e.key].name+e.key).includes(F.q)));
+    body=`<div class="filters"><span class="faint" style="font-size:12.5px">지우지 않고 쌓습니다 — 무엇이 언제 어디서 바뀌었는지</span><input placeholder="이름·채무자키 찾기" value="${esc(F.q)}" oninput="F.q=this.value;draw(1)"></div>
+    <div class="tw"><table class="t"><thead><tr><th>날짜</th><th>채무자</th><th>바뀐 것</th><th>전</th><th>후</th><th>어디서 왔나</th></tr></thead><tbody>
+    ${rows.slice(0,F.lim).map(e=>`<tr class="click" onclick="openD('${e.key}')"><td class="dt">${iso(e.t)}</td><td>${DK[e.key].name} <span class="faint">${e.key}</span></td><td>${e.item}</td><td>${typeof e.from==='number'?man(e.from):e.from}</td><td><b>${typeof e.to==='number'?man(e.to):e.to}</b></td><td><span class="src">${e.src}</span></td></tr>`).join('')}
+    </tbody></table></div>${more(rows.length)}`;
+  } else {
+    body=`<div class="bd"><div style="overflow:auto"><table class="t mx"><thead><tr><th style="text-align:left!important">1년 전 ↓ / 지금 →</th>${STAGES.map(s=>`<th>${s}</th>`).join('')}<th>합</th></tr></thead><tbody>
+    ${STAGES.map((s,i)=>`<tr><th style="text-align:left!important;position:static">${s}</th>${M[i].map((v,j)=>`<td class="${v?'':'z'} ${i===j&&v?'dg':''}">${v||'·'}</td>`).join('')}<td><b>${M[i].reduce((a,b)=>a+b,0)}</b></td></tr>`).join('')}
+    </tbody></table></div><div class="note" style="margin-top:12px">대각선(굵게)은 1년 동안 그대로인 채무자. 오른쪽으로 갈수록 진행된 것 — 「그대로」가 많은 단계가 일이 멈춘 곳입니다. 같은 표를 월마다 남겨 두면 「변화」를 추세로 볼 수 있습니다.</div></div>`;
+  }
+  return head('채권 상태 DB','지금 상태와, 무엇이 언제 바뀌었는지. 원자료·사건 조회·직접 고친 것이 출처와 함께 쌓입니다.')+`<div class="sec">
+  <div class="tiles"><div class="tile"><div class="l">관리 중 채무자</div><div class="v">${act.filter(d=>d.stage<5).length.toLocaleString()}</div><div class="s">회생·파산 ${act.filter(d=>d.stage===5).length} · 종료 ${deb.filter(d=>d.stage===6).length}</div></div>
+  <div class="tile"><div class="l">잔액 합</div><div class="v">${man(act.reduce((s,d)=>s+d.bal,0))}</div><div class="s">원금 ${man(act.reduce((s,d)=>s+d.orig,0))}</div></div>
+  <div class="tile"><div class="l">시효 1년 안</div><div class="v">${soon}</div><div class="s">판결 확정되면 10년 늘어남</div></div>
+  <div class="tile"><div class="l">최근 30일 바뀜</div><div class="v">${EV.filter(e=>inBook(e.key)&&okStaff(e.key)&&inLast(e.t,30)).length}</div><div class="s">단계 · 잔액 · 시효</div></div></div>
+  <div class="card"><div class="filters" style="border-bottom:1px solid var(--line)">${tabs}<span style="margin-left:auto"></span>${staffChips()}</div>${body}</div></div>`;
+}
+function more(n){return n>F.lim?`<div class="more">${F.lim.toLocaleString()}줄까지 보임 · 전체 ${n.toLocaleString()}줄 <button class="btn sm" onclick="F.lim+=500;draw(1)">500줄 더</button></div>`:`<div class="more">전체 ${n.toLocaleString()}줄</div>`}
+
+/* ---------------- 업무 이력 ---------------- */
+function vWork(){
+  const all=WORK.filter(w=>inBook(w.key)&&okStaff(w.key));
+  const kinds=[...new Set(WORK.map(w=>w.kind))];
+  const m30=all.filter(w=>inLast(w.t,30));
+  const sum=kinds.map(k=>{const r=all.filter(w=>w.kind===k&&inLast(w.t,365));const m=r.reduce((s,w)=>s+w.min,0);return {k,n:r.length,m,avg:r.length?m/r.length:0,auto:r.filter(w=>w.auto).length}}).sort((a,b)=>b.m-a.m);
+  const mxm=Math.max(1,...sum.map(x=>x.m));
+  const rows=all.filter(w=>F.wk==='전체'||w.kind===F.wk);
+  return head('업무 이력 DB','누가 · 언제 · 어느 채무자에 · 무슨 일을 · 몇 분. 프로그램 안에서 한 일은 저절로 재고, 전화처럼 밖에서 한 일은 직접 적습니다.')+`<div class="sec">
+  <div class="tiles"><div class="tile"><div class="l">최근 30일 업무</div><div class="v">${m30.length.toLocaleString()}건</div><div class="s">${hm(m30.reduce((s,w)=>s+w.min,0))}</div></div>
+  <div class="tile"><div class="l">1건 평균</div><div class="v">${(m30.reduce((s,w)=>s+w.min,0)/Math.max(1,m30.length)).toFixed(1)}분</div><div class="s">최근 30일</div></div>
+  <div class="tile"><div class="l">저절로 잰 것</div><div class="v">${pct(all.filter(w=>w.auto).length/Math.max(1,all.length),0)}</div><div class="s">나머지는 직접 적음 (전화 등)</div></div>
+  <div class="tile"><div class="l">판단과 이어진 업무</div><div class="v">${pct(all.filter(w=>w.dec).length/Math.max(1,all.length),0)}</div><div class="s">이어져야 전략별 비용이 나옴</div></div></div>
+  <div class="card"><h3>업무 종류별 시간 <small>최근 12개월 · 시간 많이 든 순</small></h3>
+  <div class="tw" style="max-height:none"><table class="t"><thead><tr><th>업무</th><th class="n">건수</th><th class="n">1건 평균</th><th class="n">합</th><th></th><th class="n">저절로 잼</th></tr></thead><tbody>
+  ${sum.map(x=>`<tr class="click" onclick="F.wk='${x.k}';draw()"><td><b>${x.k}</b></td><td class="n">${x.n.toLocaleString()}</td><td class="n">${x.avg.toFixed(1)}분</td><td class="n">${hm(x.m)}</td><td style="width:160px">${hbar(x.m,mxm)}</td><td class="n">${pct(x.auto/Math.max(1,x.n),0)}</td></tr>`).join('')}
+  </tbody></table></div></div>
+  <div class="card"><div class="filters" style="border-bottom:1px solid var(--line)">${['전체',...kinds].map(k=>`<button class="chip ${F.wk===k?'on':''}" onclick="F.wk='${k}';draw()">${k==='전체'?'업무 전체':k}</button>`).join('')}<span style="margin-left:auto"></span>${staffChips()}</div>
+  <div class="tw"><table class="t"><thead><tr><th>날짜</th><th>시각</th><th>담당</th><th>업무</th><th>채무자</th><th class="n">걸린 시간</th><th>잰 방법</th><th>이어진 판단</th></tr></thead><tbody>
+  ${rows.slice(0,F.lim).map(w=>{const dc=w.dec&&DECBY.get(w.dec);return `<tr class="click" onclick="openD('${w.key}')"><td class="dt">${iso(w.t)}</td><td>${w.time}</td><td>${w.staff}</td><td>${w.kind}</td><td>${DK[w.key].name} <span class="faint">${w.key}</span></td><td class="n">${w.min}분</td><td>${w.auto?'<span class="src">저절로</span>':'<span class="src">직접 적음</span>'}</td><td>${dc?dc.pick+' <span class="faint">('+iso(dc.t)+')</span>':'<span class="faint">-</span>'}</td></tr>`}).join('')}
+  </tbody></table></div>${more(rows.length)}</div></div>`;
+}
+
+/* ---------------- 의사결정 ---------------- */
+function vDec(){
+  const all=DEC.filter(d=>inBook(d.key)&&okStaff(d.key));
+  const rows=all.filter(d=>F.dfol==='전체'||(F.dfol==='추천대로'?d.follow:F.dfol==='다르게'?!d.follow:!d.done));
+  const done=all.filter(d=>d.done);
+  const y=done.filter(d=>d.follow),n=done.filter(d=>!d.follow);
+  const net=a=>a.reduce((s,d)=>s+d.got-d.cost-d.labor,0)/Math.max(1,a.length);
+  const why={};for(const d of all)if(!d.follow)why[d.why]=(why[d.why]||0)+1;
+  return head('의사결정 DB','판단할 때의 숫자(근거)·엔진 추천·고른 조치·이유를 그때 모습 그대로 남깁니다. 나중에 결과와 이어 「그 판단이 맞았나」를 봅니다.')+`<div class="sec">
+  <div class="tiles"><div class="tile"><div class="l">판단</div><div class="v">${all.length}</div><div class="s">결과 기다림 ${all.filter(d=>!d.done).length}</div></div>
+  <div class="tile"><div class="l">추천대로 한 비율</div><div class="v">${pct(all.filter(d=>d.follow).length/Math.max(1,all.length),0)}</div><div class="s">다르게 ${all.filter(d=>!d.follow).length}건</div></div>
+  <div class="tile"><div class="l">추천대로 — 1건 실제 이익</div><div class="v">${man(net(y))}</div><div class="s">${y.length}건</div></div>
+  <div class="tile"><div class="l">다르게 — 1건 실제 이익</div><div class="v">${man(net(n))}</div><div class="s">${n.length}건</div></div></div>
+  <div class="card"><h3>다르게 한 이유 <small>고르기 + 메모 — 자주 나오는 이유는 엔진 규칙을 고칠 단서</small></h3><div class="bd row">${Object.entries(why).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<span class="tag">${k} ${v}</span>`).join('')}</div></div>
+  <div class="card"><div class="filters" style="border-bottom:1px solid var(--line)">${['전체','추천대로','다르게','결과 기다림'].map(k=>`<button class="chip ${F.dfol===k?'on':''}" onclick="F.dfol='${k}';draw()">${k}</button>`).join('')}<span style="margin-left:auto"></span>${staffChips()}</div>
+  <div class="tw"><table class="t"><thead><tr><th>날짜</th><th>채무자</th><th>담당</th><th>그때 근거</th><th>엔진 추천</th><th class="n">그때 예상 이익</th><th>고른 조치</th><th>이유</th><th class="n">회수</th><th class="n">비용+인건비</th><th class="n">실제 이익</th></tr></thead><tbody>
+  ${rows.slice(0,F.lim).map(d=>`<tr class="click" onclick="openD('${d.key}')"><td class="dt">${iso(d.t)}</td><td>${DK[d.key].name} <span class="faint">${d.key}</span></td><td>${d.staff}</td><td class="w">잔액 ${man(d.basis.bal)} · ${d.basis.stage} · ${[d.basis.job?'직장':'',d.basis.dep?'예금':'',d.basis.home?'부동산':''].filter(Boolean).join('·')||'재산 단서 없음'}</td><td>${d.rec}</td><td class="n">${man(d.recEv)}</td><td><b>${d.pick}</b> ${d.follow?'':'<span class="tag ink">다르게</span>'}</td><td class="w">${d.why}</td><td class="n">${man(d.got)}</td><td class="n">${man(d.cost+d.labor)}</td><td class="n">${d.done?'<b>'+man(d.got-d.cost-d.labor)+'</b>':'<span class="tag dash">기다림</span>'}</td></tr>`).join('')}
+  </tbody></table></div>${more(rows.length)}</div></div>`;
+}
+
+/* ---------------- 성과 ---------------- */
+function vPerf(){
+  const pay=PAY.filter(p=>inBook(p.key)&&okStaff(p.key)), cost=COST.filter(c=>inBook(c.key)&&okStaff(c.key)), cl=CLOSE.filter(c=>inBook(c.key)&&okStaff(c.key));
+  const types=[...new Set(PAY.map(p=>p.type))];
+  const y12=x=>inLast(x.t,365);
+  const tabs=`<div class="tabs">${[['pay','회수 (입금)'],['cost','비용'],['close','종료']].map(([k,n])=>`<button class="chip ${F.ptab===k?'on':''}" onclick="F.ptab='${k}';draw()">${n}</button>`).join('')}</div>`;
+  let body='';
+  if(F.ptab==='pay'){const mx=Math.max(1,...types.map(t=>pay.filter(p=>p.type===t&&y12(p)).reduce((s,p)=>s+p.amt,0)));
+    body=`<div class="bd"><table class="t"><thead><tr><th>입금 유형</th><th class="n">건수</th><th class="n">최근 12개월</th><th></th><th class="n">판단과 이어짐</th></tr></thead><tbody>${types.map(t=>{const r=pay.filter(p=>p.type===t&&y12(p));const a=r.reduce((s,p)=>s+p.amt,0);return `<tr><td><b>${t}</b></td><td class="n">${r.length}</td><td class="n">${man(a)}</td><td style="width:160px">${hbar(a,mx)}</td><td class="n">${pct(r.filter(p=>p.dec).length/Math.max(1,r.length),0)}</td></tr>`}).join('')}</tbody></table></div>
+    <div class="tw"><table class="t"><thead><tr><th>입금일</th><th>채무자</th><th>담당</th><th>유형</th><th class="n">금액</th><th>이어진 판단</th></tr></thead><tbody>${pay.slice(0,F.lim).map(p=>{const dc=p.dec&&DECBY.get(p.dec);return `<tr class="click" onclick="openD('${p.key}')"><td class="dt">${iso(p.t)}</td><td>${DK[p.key].name} <span class="faint">${p.key}</span></td><td>${p.staff}</td><td>${p.type}</td><td class="n"><b>${won(p.amt)}</b></td><td>${dc?dc.pick+' <span class="faint">'+iso(dc.t)+'</span>':'<span class="faint">없음</span>'}</td></tr>`}).join('')}</tbody></table></div>${more(pay.length)}`;}
+  else if(F.ptab==='cost'){const law=cost.filter(c=>!c.labor&&y12(c)),lab=cost.filter(c=>c.labor&&y12(c));
+    body=`<div class="bd"><div class="note">법 비용은 사건 조회로 접수가 확인되면 <b>실제</b>, 그 전에는 기준표 값으로 <b>추정</b>. 인건비는 업무 이력의 걸린 시간 × 1분 ${WAGE}원.</div></div>
+    <div class="tw"><table class="t"><thead><tr><th>날짜</th><th>채무자</th><th>항목</th><th class="n">금액</th><th>실제/추정</th></tr></thead><tbody>${cost.filter(c=>!c.labor||F.q==='인건비').slice(0,F.lim).map(c=>`<tr class="click" onclick="openD('${c.key}')"><td class="dt">${iso(c.t)}</td><td>${DK[c.key].name} <span class="faint">${c.key}</span></td><td>${c.item}</td><td class="n">${won(c.amt)}</td><td>${c.real?'<span class="src">실제</span>':'<span class="src">추정</span>'}</td></tr>`).join('')}</tbody></table></div><div class="more">최근 12개월 법 비용 ${won(law.reduce((s,c)=>s+c.amt,0))} · 인건비 ${won(lab.reduce((s,c)=>s+c.amt,0))} (${lab.length.toLocaleString()}건, 표에는 법 비용만)</div>`;}
+  else {const w={};for(const c of cl)w[c.why]=(w[c.why]||0)+1;
+    body=`<div class="bd row">${Object.entries(w).map(([k,v])=>`<span class="tag">${k} ${v}</span>`).join('')}</div><div class="tw"><table class="t"><thead><tr><th>종료일</th><th>채무자</th><th>사유</th><th class="n">원금</th><th class="n">모두 회수</th><th class="n">회수율</th><th class="n">든 비용</th></tr></thead><tbody>${cl.map(c=>{const d=DK[c.key];const cc=COSTBY.get(c.key)||0;return `<tr class="click" onclick="openD('${c.key}')"><td class="dt">${iso(c.t)}</td><td>${d.name} <span class="faint">${c.key}</span></td><td><b>${c.why}</b></td><td class="n">${man(d.orig)}</td><td class="n">${man(c.got)}</td><td class="n">${pct(c.got/d.orig,0)}</td><td class="n">${man(cc)}</td></tr>`}).join('')}</tbody></table></div>`;}
+  return head('성과 DB','돈이 들어오고(회수) 나가고(비용) 끝난(종료) 기록. 입금마다 「어느 판단 덕분인지」를 이어 둡니다.')+`<div class="sec">
+  <div class="tiles"><div class="tile"><div class="l">최근 12개월 회수</div><div class="v">${man(pay.filter(y12).reduce((s,p)=>s+p.amt,0))}</div><div class="s">${pay.filter(y12).length}건</div></div>
+  <div class="tile"><div class="l">최근 12개월 비용</div><div class="v">${man(cost.filter(y12).reduce((s,c)=>s+c.amt,0))}</div><div class="s">법 비용 + 인건비</div></div>
+  <div class="tile"><div class="l">회수 ÷ 비용</div><div class="v">${(pay.filter(y12).reduce((s,p)=>s+p.amt,0)/Math.max(1,cost.filter(y12).reduce((s,c)=>s+c.amt,0))).toFixed(1)}배</div><div class="s">1원 써서 몇 원</div></div>
+  <div class="tile"><div class="l">종료</div><div class="v">${cl.length}</div><div class="s">완제 ${cl.filter(c=>c.why==='완제').length}</div></div></div>
+  <div class="card"><div class="filters" style="border-bottom:1px solid var(--line)">${tabs}<span style="margin-left:auto"></span>${staffChips()}</div>${body}</div></div>`;
+}
+
+/* ---------------- 채무자 한 사람 — 네 DB를 한 번에 ---------------- */
+function openD(k){
+  const d=DK[k];const ev=EV.filter(e=>e.key===k),wk=WORK.filter(w=>w.key===k),dc=DEC.filter(x=>x.key===k),py=PAY.filter(p=>p.key===k),cs=COST.filter(c=>c.key===k&&!c.labor),cl=CLOSE.find(c=>c.key===k);
+  const L=(a,f,n=8)=>a.length?a.slice(0,n).map(f).join('')+(a.length>n?`<div class="faint" style="font-size:12px;padding-top:6px">그 밖 ${a.length-n}건</div>`:''):'<div class="faint" style="font-size:13px">없음</div>';
+  $('#drawer').innerHTML=`<div class="dh"><div class="row"><h2>${d.name}</h2><span class="faint">${d.key} · ${d.book} · ${d.age} ${d.sex} · 담당 ${d.staff}</span><button class="btn sm" style="margin-left:auto" onclick="closeD()">닫기</button></div>
+   <div class="row" style="margin-top:8px"><span class="tag ink">${STAGES[d.stage]}</span><span class="tag">원금 ${man(d.orig)}</span><span class="tag">잔액 ${man(d.bal)}</span>${d.stage<5?`<span class="tag">시효 ${iso(d.sihyo)}</span>`:''}${d.job?'<span class="tag">직장</span>':''}${d.dep?'<span class="tag">예금</span>':''}${d.home?'<span class="tag">부동산</span>':''}</div></div>
+   ${d.eng?`<div class="ds"><h4>엔진 — 다음 조치 견주기</h4><table class="t"><thead><tr><th>조치</th><th class="n">확률</th><th class="n">예상 회수</th><th class="n">비용+인건비</th><th class="n">예상 이익</th></tr></thead><tbody>${d.eng.map((e,i)=>`<tr><td>${i===0?'<b>'+e.k+'</b> <span class="tag ink">추천</span>':e.k}${e.via?' <span class="faint">→ 확정 뒤 '+e.via+'</span>':''}${e.block?' <span class="tag dash">'+e.block+'</span>':''}</td><td class="n">${pct(e.p,0)} <span class="faint">(${e.n}건)</span></td><td class="n">${man(e.exp)}</td><td class="n">${man(e.cost+e.labor)}</td><td class="n">${e.block?'-':i===0?'<b>'+man(e.ev)+'</b>':man(e.ev)}</td></tr>`).join('')}</tbody></table><div class="faint" style="font-size:12px;margin-top:6px">확률 = 같은 조치·같은 재산 단서인 과거 판단 중 입금된 비율 (건수가 적으면 기준값 쪽으로 당김). 확정 전이면 압류·경매는 막고, 지급명령 값 = 확정될 확률 × 그다음 압류의 예상 이익.</div></div>`:''}
+   <div class="ds"><h4><span class="tag">상태</span>채권 상태 DB — 바뀐 기록</h4>${L(ev,e=>`<div class="li"><span class="faint">${iso(e.t)}</span><span>${e.item}: ${typeof e.from==='number'?man(e.from):e.from} → <b>${typeof e.to==='number'?man(e.to):e.to}</b></span><span class="src">${e.src}</span></div>`)}</div>
+   <div class="ds"><h4><span class="tag">판단</span>의사결정 DB</h4>${L(dc,x=>`<div class="li"><span class="faint">${iso(x.t)}</span><span>추천 ${x.rec} → <b>${x.pick}</b>${x.follow?'':' · '+x.why}</span><span>${x.done?man(x.got-x.cost-x.labor):'기다림'}</span></div>`)}</div>
+   <div class="ds"><h4><span class="tag">업무</span>업무 이력 DB — 모두 ${hm(wk.reduce((s,w)=>s+w.min,0))}</h4>${L(wk,w=>`<div class="li"><span class="faint">${iso(w.t)}</span><span>${w.kind} · ${w.staff}</span><span>${w.min}분</span></div>`)}</div>
+   <div class="ds"><h4><span class="tag">성과</span>성과 DB — 회수 ${man(py.reduce((s,p)=>s+p.amt,0))} · 비용 ${man(cs.reduce((s,c)=>s+c.amt,0)+wk.reduce((s,w)=>s+w.min,0)*WAGE)}</h4>${L(py,p=>`<div class="li"><span class="faint">${iso(p.t)}</span><span>${p.type}</span><span class="n">${won(p.amt)}</span></div>`)}${cl?`<div class="note" style="margin-top:8px">종료 ${iso(cl.t)} · ${cl.why}</div>`:''}</div>`;
+  $('#drawer').classList.add('on');$('#dim').style.display='block';
+}
+function closeD(){$('#drawer').classList.remove('on');$('#dim').style.display='none'}
+$('#dim').onclick=closeD;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeD()});
+
+
+/* 자료 연결 (2안에서 옮겨 옴) */
+/* ---------------- 자료 상태 ---------------- */
+function vData(){
+  const wd=new Set();for(const w of WORK)if(w.dec&&w.kind!=='판단 검토')wd.add(w.dec);
+  const noWork=DEC.filter(dc=>dc.pick!=='보류'&&!wd.has(dc.id));
+  const payNo=PAY.filter(p=>!p.dec);
+  const sug=payNo.slice(0,8).map(p=>{const dc=DEC.find(x=>x.key===p.key&&x.t<p.t&&p.t-x.t<365*DAY);return {p,dc}});
+  const manual=WORK.filter(w=>!w.auto);
+  const estC=COST.filter(c=>!c.labor&&!c.real);
+  const box=(t,d,rows,fixes)=>`<div class="card"><h3>${t} <small>${d}</small></h3><div class="bd"><div class="tiles">${rows.map(([l,v,s])=>`<div class="tile"><div class="l">${l}</div><div class="v" style="font-size:19px">${v}</div><div class="s">${s}</div></div>`).join('')}</div>${fixes?`<div style="margin-top:12px;font-size:13px;font-weight:700">손볼 것</div>${fixes}`:''}</div></div>`;
+  return `<div style="display:flex;flex-direction:column;gap:16px">
+  <div><h2 style="font-size:22px;font-weight:800">자료 연결</h2><p class="sub" style="font-size:13px">네 DB가 서로 잘 이어졌는지. 이어지지 않은 자료는 엔진 숫자에서 빠지거나 틀리게 들어갑니다.</p></div>
+  <div class="db4">
+  ${box('채권 상태 DB','현재 상태 및 변화',[['채무자',DEB.length.toLocaleString(),'관리 중 '+ACTIVE.filter(d=>d.stage<5).length],['바뀐 기록',EV.length.toLocaleString(),'원자료 '+EV.filter(e=>e.src==='원자료').length+' · 사건 조회 '+EV.filter(e=>e.src==='사건 조회').length],['마지막 원자료',REAL?String(META.synced_at||'아직').slice(0,10):'2026-11-25','회수 분석 「자료 넣기」']],`${REAL?`<div class="fix"><span>원자료를 넣을 때마다 잔액·단계가 바뀐 채무자를 「바뀐 기록」으로 남겨요 (출처: 원자료)</span><button class="btn sm" onclick="F.sub='ev';ATAB='state';go('an')">바뀐 기록</button></div>`:`<div class="fix"><span>사건 조회와 원자료의 단계가 다른 채무자 <b>3명</b> — 어느 쪽이 맞는지 고르기</span><button class="btn sm">보기</button></div>`}`)}
+  ${box('업무 이력 DB','업무처리 및 소요시간',[['업무',WORK.length.toLocaleString(),hm(WORK.reduce((s,w)=>s+w.min,0))],['저절로 잰 것',pct(WORK.length?1-manual.length/WORK.length:0,0),'직접 적음 '+manual.length.toLocaleString()],['어제 끝내지 않은 시간 재기','0','켜 둔 채 퇴근하면 여기 남음']],`<div class="fix"><span>5분 넘게 아무것도 안 하면 재기를 멈추고 물어봄 (자리 비움 빼기)</span><span class="tag">규칙</span></div>`)}
+  ${box('의사결정 DB','판단 근거 및 조치',[['판단',DEC.length.toLocaleString(),'추천대로 '+pct(DEC.filter(d=>d.follow===true).length/Math.max(1,DEC.filter(d=>d.follow!=null).length),0)],['결과 기다림',DEC.filter(d=>!d.done).length,'6개월 지나면 결과로 넘어감'],['엔진 기준 버전',REAL?'v'+(META.engine_ver||1):'v1 · 2026-11','결정마다 버전을 같이 저장']],`<div class="fix"><span>판단만 하고 서류·조회 업무가 없는 것 <b>${noWork.length}건</b> — 실제로 했으면 업무를 이어 주기, 안 했으면 「취소」</span><button class="btn sm">목록</button></div>`)}
+  ${box('성과 DB','비용 · 회수 · 종료',[['입금',PAY.length.toLocaleString(),man(PAY.reduce((s,p)=>s+p.amt,0))],['추정 비용',estC.length,'사건 조회로 접수 확인되면 실제로'],['종료',CLOSE.length,'사유 고르기 필수']],'')}
+  </div>
+  <div class="card"><h3>판단과 이어지지 않은 입금 <small>${payNo.length}건 중 앞 8건 · 엔진이 이어 줄 판단을 찾아 둠</small></h3>
+   <div class="tw" style="max-height:none"><table class="t"><thead><tr><th>입금일</th><th>채무자</th><th>유형</th><th class="n">금액</th><th>이어 줄 후보</th><th></th></tr></thead><tbody>
+   ${sug.map(({p,dc},i)=>`<tr><td class="dt">${iso(p.t)}</td><td>${DK[p.key].name} <span class="faint">${p.key}</span></td><td>${p.type}</td><td class="n">${won(p.amt)}</td><td>${dc?`${iso(dc.t)} ${dc.pick} <span class="faint">(입금 ${Math.round((p.t-dc.t)/DAY)}일 전 판단)</span>`:'<span class="faint">후보 없음 — 본인변제로 둠</span>'}</td><td>${dc?`<button class="btn sm" onclick="this.outerHTML='<span class=&quot;tag ink&quot;>이었음</span>'">잇기</button>`:''}</td></tr>`).join('')}
+   </tbody></table></div></div></div>`;
+}
+
+
+/* ======================= 지금 프로그램 화면 (왼쪽 아이콘 줄) ======================= */
+const COURTS=['서울중앙지법','수원지법','인천지법','대전지법','부산지법','대구지법','광주지법','의정부지법'];
+const R2=(s=>()=>(s=(Math.imul(s,1103515245)+12345)>>>0)/4294967296)(99);
+const pk2=a=>a[Math.floor(R2()*a.length)];
+let CASES=[],DOCS=[],AUC=[],REH=[];
+/* 시연 판에서만: 예시 결정으로 사건·서류·경매·회생 목록을 꾸밈 (실제 프로그램에서는 각 화면이 따로 있음) */
+function buildMods(){
+CASES=[];
+for(const dc of DEC.slice().reverse()){
+  const t={'지급명령':'차전','급여 압류추심':'타채','예금 압류추심':'타채','부동산 경매':'타경'}[dc.pick];if(!t)continue;
+  const y=new Date(dc.t).getFullYear(),age=(BASE-dc.t)/DAY;
+  const st=t==='차전'?(age>45?'확정':age>14?'송달됨':age>3?'송달 중':'접수'):t==='타채'?(age>20?'인용 · 송달됨':age>7?'인용':'접수'):(age>300?'배당 끝':age>200?'배당기일 지정':age>90?'매각기일 지정':'개시결정');
+  const bad=t==='차전'&&age>14&&R2()<.22;
+  CASES.push({no:`${y}${t}${10000+Math.floor(R2()*89999)}`,court:pk2(COURTS),kind:dc.pick,key:dc.key,t:dc.t,st:bad?'송달 안 됨 (폐문부재)':st,bad,chg:age<20||R2()<.06,look:BASE-Math.floor(R2()*3)*DAY,dec:dc.id});
+}
+CASES.sort((a,b)=>b.t-a.t);
+DOCS=WORK.filter(w=>w.kind==='서류 작성').slice(0,400).map(w=>{const dc=DECBY.get(w.dec);const k=dc?dc.pick:'지급명령';return {t:w.t,key:w.key,staff:w.staff,doc:{'지급명령':'지급명령 신청서','급여 압류추심':'채권압류 및 추심명령 신청서 (급여)','예금 압류추심':'채권압류 및 추심명령 신청서 (예금)','부동산 경매':'부동산 강제경매 신청서','재산조회':'재산조회 신청서','분납 약정':'분할 상환 약정서'}[k]||'주소보정서',min:w.min,st:BASE-w.t<40*DAY?'접수 기다림':'접수됨'}});
+AUC=CASES.filter(c=>c.kind==='부동산 경매').map(c=>{const ap=Math.round((2+R2()*8)*1e7/1e5)*1e5;const age=(BASE-c.t)/DAY;return Object.assign({},c,{ap,min:Math.round(ap*(age>150?.64:age>90?.8:1)/1e5)*1e5,sale:c.t+(120+Math.floor(R2()*60))*DAY,div:c.t+(220+Math.floor(R2()*40))*DAY,exp:Math.round(ap*(.25+R2()*.3)/1e5)*1e5})});
+REH=DEB.filter(d=>d.stage===5).map(d=>({key:d.key,kind:R2()<.6?'개인회생':'파산',no:`${2024+Math.floor(R2()*3)}${R2()<.6?'개회':'하단'}${10000+Math.floor(R2()*89999)}`,court:pk2(COURTS),st:pk2(['개시결정','변제계획 인가','이의 기간','면책 심리']),next:BASE+Math.floor(R2()*80)*DAY}));
+}
+
+function nextOf(c){if(c.bad)return '주소보정서 내기';if(c.kind==='지급명령')return c.st==='확정'?'압류 신청 가능':'확정 기다림';if(/타채/.test(c.no))return /송달됨/.test(c.st)?'제3채무자 진술서 확인':'송달 기다림';return /배당기일/.test(c.st)?'채권계산서 내기':'매각기일 확인';}
+function mhead(t,p,ins){return `<div class="top"><div><h1>${t}</h1><p>${p}</p></div><div class="r row" style="gap:6px"><span class="dl">여기서 한 일이 쌓이는 곳</span>${ins.map(x=>`<span class="tag ink">${x}</span>`).join('')}</div></div>`}
+function mtiles(a){return `<div class="tiles">${a.map(([l,v,s,c])=>`<div class="tile"><div class="l">${l}</div><div class="v" ${c?`style="color:${c}"`:''}>${v}</div><div class="s">${s}</div></div>`).join('')}</div>`}
+function dn(k){const d=DK[k];return `${d.name} <span class="faint">${k}</span>`}
+const MF={q:'',f:'전체'};
+function mfilter(opts){return `<div class="filters" style="border-bottom:1px solid var(--line)">${opts.map(o=>`<button class="chip ${MF.f===o?'on':''}" onclick="MF.f='${o}';draw()">${o}</button>`).join('')}<input placeholder="이름·사건번호 찾기" value="${esc(MF.q)}" oninput="MF.q=this.value;draw(1)"></div>`}
+const mq=s=>!MF.q||s.includes(MF.q);
+
+const MODS={
+ 'm-case':{n:'사건 조회',s:'사건 조회',i:'search',v(){
+   const r=CASES.filter(c=>(MF.f==='전체'||(MF.f==='바뀐 것만'&&c.chg)||(MF.f==='송달 안 됨'&&c.bad)||(MF.f==='확정·인용'&&/확정|인용/.test(c.st)))&&mq(c.no+DK[c.key].name));
+   return mhead('사건 조회','대법원 나의사건검색으로 사건 진행을 확인해요. 바뀐 내용은 채권 상태 DB에 저절로 남아요.',['채권 상태','업무 이력'])+`<div class="sec">
+   ${mtiles([['조회할 사건',CASES.length.toLocaleString()+'건','지급명령 · 압류 · 경매'],['최근 조회에서 바뀜',CASES.filter(c=>c.chg).length+'건','단계·송달 결과'],['송달 안 됨',CASES.filter(c=>c.bad).length+'건','주소보정 필요',CASES.some(c=>c.bad)?'var(--bad)':''],['마지막 조회','오늘 08:40','다음 자동 조회 내일 08:30']])}
+   <div class="card">${mfilter(['전체','바뀐 것만','송달 안 됨','확정·인용'])}
+   <div class="tw"><table class="t"><thead><tr><th>사건번호</th><th>법원</th><th>종류</th><th>채무자</th><th>지금 상태</th><th>다음 할 일</th><th>마지막 조회</th><th></th></tr></thead><tbody>
+   ${r.slice(0,200).map(c=>`<tr class="click" onclick="openD('${c.key}')"><td><b>${c.no}</b></td><td>${c.court}</td><td>${c.kind}</td><td>${dn(c.key)}</td><td>${c.bad?`<span style="color:var(--bad)">● ${c.st}</span>`:c.st}${c.chg?' <span class="tag ink">바뀜</span>':''}</td><td class="sub">${nextOf(c)}</td><td class="dt">${iso(c.look)}</td><td>${c.bad?'<button class="btn sm pri" onclick="event.stopPropagation()">주소보정서 만들기</button>':''}</td></tr>`).join('')}
+   </tbody></table></div><div class="more">전체 ${r.length.toLocaleString()}건${r.length>200?' · 200건까지 보임':''}</div></div></div>`}},
+ 'm-legal':{n:'법조치 서류 · 송달',s:'서류',i:'doc',v(){
+   const T=['지급명령 신청서','채권압류 및 추심명령 신청서','부동산 강제경매 신청서','재산조회 신청서','재산명시 신청서','주소보정서','송달장소 변경','분할 상환 약정서'];
+   const r=DOCS.filter(d=>(MF.f==='전체'||d.st===MF.f)&&mq(d.doc+DK[d.key].name));
+   return mhead('법조치 서류 · 송달','양식을 골라 채무자 정보를 채워 서류를 만들어요. 만든 시간과 고른 조치가 함께 남아요.',['업무 이력','의사결정','성과 (비용)'])+`<div class="sec">
+   <div class="card"><h3>서류 만들기 <small>채무자 원장 값이 저절로 채워져요</small></h3><div class="bd" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px">${T.map(t=>`<button class="op" style="text-align:left"><div class="t1"><span>${t}</span><span class="faint">→</span></div><div class="t2">인지대·송달료 기준표 값 사용</div></button>`).join('')}</div></div>
+   <div class="card">${mfilter(['전체','접수 기다림','접수됨'])}<div class="tw"><table class="t"><thead><tr><th>만든 날</th><th>서류</th><th>채무자</th><th>담당</th><th class="n">걸린 시간</th><th>상태</th></tr></thead><tbody>
+   ${r.slice(0,200).map(d=>`<tr class="click" onclick="openD('${d.key}')"><td class="dt">${iso(d.t)}</td><td><b>${d.doc}</b></td><td>${dn(d.key)}</td><td>${d.staff}</td><td class="n">${d.min}분</td><td>${d.st==='접수됨'?'<span style="color:var(--good)">● 접수됨</span>':'<span style="color:var(--warn)">● 접수 기다림</span>'}</td></tr>`).join('')}</tbody></table></div><div class="more">전체 ${r.length}건</div></div></div>`}},
+ 'm-div':{n:'배당기일',s:'배당기일',i:'cal',v(){
+   const up=AUC.filter(a=>a.div>BASE-30*DAY).sort((a,b)=>a.div-b.div);
+   return mhead('배당기일','배당기일과 받을 돈을 챙겨요. 배당받은 돈은 성과 DB에 입금(배당)으로 들어가요.',['성과 (입금)','채권 상태'])+`<div class="sec">
+   ${mtiles([['30일 안 배당기일',up.filter(a=>a.div>=BASE&&a.div-BASE<30*DAY).length+'건','계산서 확인 필요','var(--warn)'],['예상 배당 합',man(up.reduce((s,a)=>s+a.exp,0)),'앞으로 잡힌 기일'],['배당 끝',AUC.filter(a=>a.div<BASE).length+'건','입금과 이어짐'],['배당요구 마감 놓침','0건','지난 12개월','var(--good)']])}
+   <div class="card"><h3>다가오는 배당기일</h3><div class="tw" style="margin-top:12px"><table class="t"><thead><tr><th>배당기일</th><th>남은 날</th><th>사건번호</th><th>법원</th><th>채무자</th><th class="n">감정가</th><th class="n">예상 배당</th><th>준비</th></tr></thead><tbody>
+   ${up.map(a=>{const left=Math.round((a.div-BASE)/DAY);return `<tr class="click" onclick="openD('${a.key}')"><td class="dt"><b>${iso(a.div)}</b></td><td>${left<0?'<span class="faint">지남</span>':left<30?`<span style="color:var(--warn)">● ${left}일</span>`:left+'일'}</td><td>${a.no}</td><td>${a.court}</td><td>${dn(a.key)}</td><td class="n">${man(a.ap)}</td><td class="n">${man(a.exp)}</td><td>${left<0?'<span style="color:var(--good)">● 받음</span>':left<30?'계산서 확인':'채권계산서 제출함'}</td></tr>`}).join('')}</tbody></table></div></div></div>`}},
+ 'm-rehab':{n:'회생·파산',s:'회생·파산',i:'shield',v(){
+   return mhead('회생·파산','받은 문서를 등록하면 그 채무자의 법조치를 멈추고, 폐지되면 다시 「오늘 할 일」에 올려요.',['채권 상태','오늘 할 일'])+`<div class="sec">
+   ${mtiles([['진행 중',REH.length+'명','법조치 멈춤'],['개인회생',REH.filter(r=>r.kind==='개인회생').length+'명','변제계획 확인'],['파산',REH.filter(r=>r.kind==='파산').length+'명','면책 여부 확인'],['30일 안 할 일',REH.filter(r=>r.next-BASE<30*DAY).length+'건','이의 · 채권신고','var(--warn)']])}
+   <div class="card"><h3>사건</h3><div class="tw" style="margin-top:12px"><table class="t"><thead><tr><th>채무자</th><th>종류</th><th>사건번호</th><th>법원</th><th>지금 상태</th><th>다음 할 일</th></tr></thead><tbody>
+   ${REH.slice(0,200).map(r=>`<tr class="click" onclick="openD('${r.key}')"><td>${dn(r.key)}</td><td>${r.kind}</td><td>${r.no}</td><td>${r.court}</td><td>${r.st}</td><td class="dt">${iso(r.next)} ${r.next-BASE<30*DAY?'<span class="tag ink">곧</span>':''}</td></tr>`).join('')}</tbody></table></div><div class="more">전체 ${REH.length.toLocaleString()}건${REH.length>200?' · 200건까지 보임 (찾기로 좁히기)':''}</div></div></div>`}},
+ 'm-auc':{n:'경매',s:'경매',i:'bld',v(){
+   return mhead('경매','부동산 경매 진행과 매각·배당 일정을 봐요.',['채권 상태','성과'])+`<div class="sec">
+   ${mtiles([['진행 중',AUC.filter(a=>a.div>BASE).length+'건','개시 ~ 배당'],['감정가 합',man(AUC.reduce((s,a)=>s+a.ap,0)),'진행 중 사건'],['유찰로 최저가 내려감',AUC.filter(a=>a.min<a.ap).length+'건','감정가의 64~80%'],['1건 법 비용',man(1450000),'기준표 (예납금 포함)']])}
+   <div class="card"><div class="tw"><table class="t"><thead><tr><th>사건번호</th><th>법원</th><th>채무자</th><th>상태</th><th class="n">감정가</th><th class="n">최저가</th><th>매각기일</th><th>배당기일</th></tr></thead><tbody>
+   ${AUC.slice(0,200).map(a=>`<tr class="click" onclick="openD('${a.key}')"><td><b>${a.no}</b></td><td>${a.court}</td><td>${dn(a.key)}</td><td>${a.st}</td><td class="n">${man(a.ap)}</td><td class="n">${man(a.min)} <span class="faint">${pct(a.min/a.ap,0)}</span></td><td class="dt">${iso(a.sale)}</td><td class="dt">${iso(a.div)}</td></tr>`).join('')}</tbody></table></div><div class="more">전체 ${AUC.length.toLocaleString()}건${AUC.length>200?' · 200건까지 보임':''}</div></div></div>`}},
+ 'm-imp':{n:'원자료 넣기',s:'원자료',i:'pulse',v(){
+   const S=[['01_채무자','2026-11-25',40000,'ok'],['02_법조치','2026-11-25',61230,'ok'],['03_입금','2026-11-25',152880,'ok'],['04_해제','2026-11-25',3120,'ok'],['05_재산','2026-10-31',28400,'old'],['06_주소','2026-11-25',40000,'ok'],['07_연락','',0,'none'],['08_채무조정','2026-11-25',2210,'ok']];
+   return mhead('원자료 넣기','전산에서 뽑은 원자료를 그대로 넣어요. 칸 이름과 값이 달라도 프로그램이 맞춰 주고, 한 번 맞춘 건 기억해요.',['채권 상태','성과 (입금)'])+`<div class="sec">
+   <div class="card"><div class="bd" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${[['1','파일 고르기','.xlsx · .xls · .csv 끌어다 놓기'],['2','칸 맞추기','차주번호 → 채무자키 처럼 먼저 이어 둠'],['3','값 맞추기','가상계좌 → 본인변제 · 「못 찾음」만 고름'],['4','점검하고 넣기','빠진 칸 · 못 읽은 날짜를 먼저 보여 줌']].map(([n,t,s],i)=>`<div class="op ${i===0?'on':''}"><div class="t1"><span><span class="tag ink" style="margin-right:6px">${n}</span>${t}</span></div><div class="t2">${s}</div></div>`).join('')}</div>
+    <div class="bd" style="padding-top:0"><div style="border:1.5px dashed var(--line2);border-radius:14px;padding:30px;text-align:center;color:var(--sub)"><b style="color:var(--text)">원자료 파일을 여기로 끌어다 놓으세요</b><br><span class="dl">또는 <u>파일 고르기</u> · 지난번 맞춘 칸·값을 기억하고 있어요 (2024-A 매입)</span></div></div></div>
+   <div class="card"><h3>담아 둔 자료 <small>8가지 중 ${S.filter(s=>s[3]==='ok').length}가지 최신 · 다 모이면 한꺼번에 넣어요</small></h3><div class="tw" style="margin-top:12px;max-height:none"><table class="t"><thead><tr><th>자료</th><th>담은 날</th><th class="n">줄 수</th><th>상태</th></tr></thead><tbody>
+   ${S.map(([n,d,c,s])=>`<tr><td><b>${n}</b></td><td>${d||'-'}</td><td class="n">${c?c.toLocaleString():'-'}</td><td>${s==='ok'?'<span style="color:var(--good)">● 최신</span>':s==='old'?'<span style="color:var(--warn)">● 지난달 자료 — 다시 담기</span>':'<span class="faint">● 안 넣음 (선택)</span>'}</td></tr>`).join('')}</tbody></table></div>
+   <div class="bd row"><button class="btn pri">점검표 보기</button><span class="dl">넣으면 채권 상태 DB의 잔액·단계가 바뀐 만큼 「바뀐 기록」으로 남아요</span></div></div></div>`}},
+ 'm-set':{n:'기준표 · 설정',i:'gear',v(){
+   return mhead('기준표 · 설정','엔진이 계산에 쓰는 값이에요. 바꾸면 그날부터 새 엔진 버전으로 계산하고, 지난 결정은 그때 버전 그대로 남아요.',['엔진 기준 버전'])+`<div class="sec"><div class="grid2">
+   <div class="card"><h3>엔진 기준값 <small>v1 · 2026-11-01부터</small></h3><div class="tw" style="margin-top:12px;max-height:none"><table class="t"><tbody>
+   ${[['인건비','1분 '+WAGE+'원','업무 이력 시간 × 이 값'],['결과를 볼 기간','6개월 (경매 13개월)','결정 뒤 이 기간 입금을 그 결정 덕분으로 셈'],['비슷한 사례가 적을 때','30건 미만은 기준값 쪽으로','확률이 들쭉날쭉하지 않게'],['확정될 확률 (지급명령)','85%','지난 결과로 다시 배움'],['자리 비움','5분','이보다 오래 손 놓으면 시간 재기 멈춤']].map(([a,b,c])=>`<tr><td><b>${a}</b><div class="dl">${c}</div></td><td class="n"><span class="pill">${b}</span></td></tr>`).join('')}</tbody></table></div></div>
+   <div class="card"><h3>조치별 1건 법 비용 <small>인지대 · 송달료 · 처리 원가</small></h3><div class="tw" style="margin-top:12px;max-height:none"><table class="t"><tbody>
+   ${ACTS.map(a=>`<tr><td><b>${a.k}</b></td><td class="n">${won(a.c)}</td></tr>`).join('')}</tbody></table></div></div></div>
+   ${storageCard()}</div>`}}};
+
+/* ======================= 저장 공간 · 안정성 ======================= */
+const STORE={main:80,arch:[['2021',2],['2022',17],['2023',17],['2024',15]],bk:7,disk:212};
+function storageCard(){
+  const yrs=[['1년',34,'추정'],['2년',67,'추정'],['3년',78,'추정'],['5년',80,'시험'],['10년',103,'시험']];
+  const tot=STORE.main+STORE.arch.reduce((s,a)=>s+a[1],0);
+  const chk=[['good','백업','오늘 08:58 · 0.4초 · 7일치 + 4주치 + 12달치 보관'],['good','켤 때 빠른 점검','이상 없음 (0.3초)'],['good','전체 점검','일요일 03:00 · 이상 없음 (1.7초)'],['good','쓰기 방식','WAL — 쓰는 도중 꺼져도 마지막 저장까지 지켜짐'],['warn','보관 나누기','2027-01-01에 2024년 자료를 보관 파일로 (예상 15MB)'],['good','디스크 남은 공간',STORE.disk+'GB']];
+  return `<div class="card" id="t-store"><h3>저장 공간 · 안정성 <small>업무.db · 4만 명 부하 시험 값을 넣은 예시</small></h3><div class="bd">
+  <div class="grid2" style="gap:18px"><div>
+   <div style="display:flex;gap:22px;flex-wrap:wrap"><div><div class="dl">본 파일 (최근 24개월)</div><div class="big">${STORE.main}<small>MB</small></div></div><div><div class="dl">보관 파일 ${STORE.arch.length}개</div><div class="big">${STORE.arch.reduce((s,a)=>s+a[1],0)}<small>MB</small></div></div><div><div class="dl">모두</div><div class="big">${tot}<small>MB</small></div></div></div>
+   <div style="margin-top:14px;font-size:12.5px;color:var(--sub)">본 파일은 시간이 지나도 <b style="color:var(--text)">80~100MB 안에서 거의 멈춰요</b> — 2년 지난 자료는 해마다 보관 파일로 옮기고, 업무 시간은 날마다 합계만 남기기 때문이에요.</div>
+   <div style="margin-top:16px"><div style="display:flex;justify-content:space-between" class="dl"><span>본 파일 ${STORE.main}MB</span><span>경고선 300MB</span></div>
+    <div style="position:relative;height:12px;border-radius:7px;background:rgba(var(--wt),.06);margin-top:6px;overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;width:${STORE.main/300*100}%;background:linear-gradient(90deg,#3d6fb8,#6f9be0);border-radius:7px"></i></div>
+    <div class="dl" style="margin-top:6px">경고선의 ${pct(STORE.main/300,0)} — 넘으면 보관 나누기를 앞당겨요</div></div>
+   <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px">${yrs.map(([l,v])=>`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px"><div class="dl">${l} 뒤 · ${yrs.find(y=>y[0]===l)[2]}</div><div style="font-weight:700;font-size:15px">${v}MB</div></div>`).join('')}</div>
+   <div class="dl" style="margin-top:6px">4만 명 · 담당 10명 부하 시험(5년·10년)으로 잰 값. 보관 파일은 해마다 약 17MB씩 따로 쌓여요.</div>
+  </div><div>
+   ${chk.map(([s,a,b])=>`<div class="fix"><span><span class="dot" style="background:var(--${s});margin-right:8px;box-shadow:0 0 6px var(--${s})"></span><b>${a}</b> <span class="dl">— ${b}</span></span><span></span></div>`).join('')}
+   <div class="row" style="margin-top:10px"><button class="btn sm pri">지금 백업</button><button class="btn sm">점검하기</button><button class="btn sm">보관 나누기 미리 보기</button></div>
+  </div></div></div></div>`;
+}
+
+const ATABS=[['state','채권 상태','지금 상태와 바뀐 기록',vState],['work','업무 이력','한 일과 걸린 시간',vWork],['dec','의사결정','결정 근거와 고른 조치',vDec],['perf','성과','비용 · 회수 · 종료',vPerf]];
+function vAn(){return `<div class="an fade"><div class="subnav">${ATABS.map(([k,n,s])=>`<button class="${ATAB===k?'on':''}" onclick="ATAB='${k}';F.lim=200;draw()"><b>${n}</b><span>${s}</span></button>`).join('')}</div>${ATABS.find(x=>x[0]===ATAB)[3]()}</div>`}
+function vDataW(){return `<div class="an fade">${vData()}<div style="margin-top:16px">${storageCard()}</div></div>`}
+
+/* ======================= 목록 기능: 고르기 · 지우기(휴지통) · 되돌리기 · 엑셀 · 담당 바꾸기 ======================= */
+/* 원칙: 지우면 바로 없어지지 않고 휴지통(30일)으로. 이어진 기록은 끊기만 하고 남김. 채무자는 지우지 않고 「종결 처리」. */
+const SELS={},TRASH=[];
+const sel=id=>SELS[id]||(SELS[id]=new Set());
+function selToggle(id,k,on){const s=sel(id);on?s.add(k):s.delete(k);paintSel(id)}
+function selAll(id,keys,on){const s=sel(id);keys.forEach(k=>on?s.add(k):s.delete(k));draw()}
+function selKeep(id,vis){const s=sel(id);[...s].forEach(k=>{if(!vis.includes(k))s.delete(k)});draw()}
+function paintSel(id){const n=sel(id).size,bar=document.querySelector(`.selbar[data-id="${id}"]`);if(bar){bar.classList.toggle('on',n>0);bar.querySelector('b').textContent=n}}
+const ck=(id,k)=>`<td class="ckc" onclick="event.stopPropagation()"><input type="checkbox" ${sel(id).has(k)?'checked':''} onchange="selToggle('${id}','${k}',this.checked)"></td>`;
+const ckAll=(id,keys)=>`<th class="ckc"><input type="checkbox" title="보이는 줄 모두 고르기" ${keys.length&&keys.every(k=>sel(id).has(k))?'checked':''} onchange='selAll("${id}",${JSON.stringify(keys)},this.checked)'></th>`;
+function selbar(id,acts,vis){const n=sel(id).size;const hid=vis?[...sel(id)].filter(k=>!vis.includes(k)).length:0;return `<div class="selbar ${n?'on':''}" data-id="${id}"><span><b>${n}</b>개 고름${hid?` <em class="hidw">· 지금 목록에 안 보이는 ${hid}개 포함</em> <button class="lnkb" onclick="selKeep('${id}',${JSON.stringify(vis).replace(/"/g,'&quot;')})">보이는 것만 남기기</button>`:''}</span>${acts.map(([l,fn,danger])=>`<button class="btn sm ${danger?'dng':''}" onclick="${fn}">${l}</button>`).join('')}<button class="btn sm" onclick="sel('${id}').clear();draw()">고르기 풀기</button></div>`}
+const rowDel=(fn,tip)=>`<td class="rdc" onclick="event.stopPropagation()"><button class="rdel" data-tip="${tip}" onclick="${fn}">${ico('trash')}</button></td>`;
+ICON.trash='<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>';
+ICON.undo='<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>';
+
+/* 확인 창 — 지우기 전에 「이어진 기록이 어떻게 되는지」를 보여 줌 */
+function confirmBox({title,body,ok='지우기',danger=true,onOk}){
+  let el=$('#cfm');if(!el){el=document.createElement('div');el.id='cfm';document.body.appendChild(el)}
+  el.innerHTML=`<div class="cfm-dim" onclick="closeCfm()"></div><div class="cfm-box" role="dialog"><h3>${title}</h3><div class="cfm-body">${body}</div><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" onclick="closeCfm()">그만두기</button><button class="btn ${danger?'dng-s':'pri'}" id="cfmOk">${ok}</button></div></div>`;
+  el.style.display='block';$('#cfmOk').onclick=()=>{closeCfm();onOk()};$('#cfmOk').focus();
+}
+function closeCfm(){const el=$('#cfm');if(el)el.style.display='none'}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCfm()});
+function toastUndo(h,undo){toast(h);const t=document.querySelector('.toast');if(t&&undo){const b=document.createElement('button');b.className='btn sm';b.innerHTML=ico('undo')+'되돌리기';b.onclick=()=>{undo();t.remove();toast('되돌렸어요.')};t.appendChild(b)}}
+function afterChange(){QC=null;AGG=null;for(const d of ACTIVE){d.eng=engine(d);d.best=d.eng[0]}draw()}
+function trashPush(kind,label,links,restore,srvId){const it={id:srvId||('T'+Date.now()+Math.random().toString(36).slice(2,6)),t:new Date(),at:new Date().toLocaleString('sv').slice(0,16),by:ME==='팀 전체'?'팀장':ME,kind,label,links,restore,srv:!!srvId};(srvId?SRV_TRASH:TRASH).unshift(it);return it}
+async function restoreTrash(id){if(REAL){const it=SRV_TRASH.find(x=>x.id===id);try{await srv('tdb_restore',{tid:id})}catch(e){return}await reload();toast(`「${it?it.label:'지운 것'}」를 되돌렸어요.`);return}
+ const i=TRASH.findIndex(x=>x.id===id);if(i<0)return;const it=TRASH.splice(i,1)[0];it.restore();afterChange();toast(`「${it.label}」를 되돌렸어요.`)}
+function purgeTrash(id){const L=REAL?SRV_TRASH:TRASH;const it=L.find(x=>x.id===id);confirmBox({title:'완전히 지울까요?',body:`<p>「${esc(it.label)}」는 휴지통에서도 없어지고 <b>되돌릴 수 없어요.</b></p><p class="dl">기록은 지운 사람·시각과 함께 감사 기록에 한 줄 남아요.</p>`,ok:'완전히 지우기',onOk:async()=>{if(REAL){try{await srv('tdb_purge',{tid:id})}catch(e){return}}L.splice(L.indexOf(it),1);draw();toast('완전히 지웠어요.')}})}
+
+/* --- 결정 지우기: 업무·입금은 남기고 연결만 끊음, 법 비용은 같이 휴지통 --- */
+function delDecisions(ids){
+  const ds=ids.map(i=>DECBY.get(+i)).filter(Boolean);if(!ds.length)return;
+  const idset=new Set(ds.map(d=>d.id));
+  const ws=WORK.filter(w=>idset.has(w.dec)),ps=PAY.filter(p=>idset.has(p.dec)),cs=COST.filter(c=>idset.has(c.dec)&&!c.labor);
+  confirmBox({title:`결정 ${ds.length}건을 지울까요?`,body:`<p>휴지통으로 옮겨지고 <b>30일 안에 되돌릴 수 있어요.</b></p>
+   <div class="cfm-links"><div><b>업무 ${ws.length}건</b> 남겨요 — 「이어진 결정」만 비워요 (걸린 시간은 그대로 셈)</div>
+   <div><b>입금 ${ps.length}건</b> 남겨요 — 「결정과 이어지지 않은 입금」으로 옮겨져 <u>자료 연결</u>에서 다시 이을 수 있어요</div>
+   <div><b>법 비용 ${cs.length}건</b> 같이 휴지통으로 — 접수 전이면 비용이 생기지 않으니까요</div></div>
+   ${ds.some(d=>d.done)?'<p class="warnline">결과가 이미 나온 결정이 있어요. 지우면 전략별 성과·추천 정확도 숫자가 바뀌어요.</p>':''}`,
+   onOk:async()=>{
+    const label=ds.length===1?`${DK[ds[0].key].name} · ${ds[0].pick} (${iso(ds[0].t)})`:`결정 ${ds.length}건`;
+    let r=null;if(REAL){try{r=await srv('tdb_delete',{kind:'결정',ids:ds.map(d=>d.id),label})}catch(e){return}}
+    for(const d of ds){DEC.splice(DEC.indexOf(d),1);DECBY.delete(d.id)}
+    ws.forEach(w=>{w._dec=w.dec;w.dec=null});ps.forEach(p=>{p._dec=p.dec;p.dec=null});
+    cs.forEach(c=>COST.splice(COST.indexOf(c),1));
+    const it=trashPush('결정',label,`업무 ${ws.length} · 입금 ${ps.length} 연결 끊음 · 비용 ${cs.length}`,()=>{ds.forEach(d=>{DEC.push(d);DECBY.set(d.id,d)});DEC.sort((a,b)=>b.t-a.t);ws.forEach(w=>w.dec=w._dec);ps.forEach(p=>p.dec=p._dec);cs.forEach(c=>COST.push(c))},r&&r.id);
+    sel('dec').clear();afterChange();toastUndo(`<b>${label}</b> 지웠어요 · 휴지통에 30일 보관`,REAL?()=>restoreTrash(it.id):()=>{TRASH.splice(TRASH.indexOf(it),1);it.restore();afterChange()});
+   }});
+}
+/* --- 업무 지우기 (잘못 잰 시간): 이어진 결정의 인건비에서 뺌 --- */
+function delWork(ids){
+  const set=new Set(ids.map(Number));const ws=WORK.filter(w=>set.has(w.id));if(!ws.length)return;
+  const mins=ws.reduce((s,w)=>s+w.min,0),decs=new Set(ws.filter(w=>w.dec).map(w=>w.dec));
+  confirmBox({title:`업무 ${ws.length}건을 지울까요?`,body:`<p>모두 ${hm(mins)}이에요. 휴지통으로 옮겨지고 30일 안에 되돌릴 수 있어요.</p>
+   <div class="cfm-links"><div><b>이어진 결정 ${decs.size}건</b>의 인건비에서 ${won(mins*WAGE)}를 빼요</div><div><b>생산성(1시간에 회수)</b>과 시간을 쓴 곳 숫자가 바뀌어요</div></div>
+   <p class="dl">시간만 틀렸다면 지우지 말고 줄 끝의 「시간 고치기」를 쓰세요.</p>`,
+   onOk:async()=>{const label=ws.length===1?`${DK[ws[0].key].name} · ${ws[0].kind} ${ws[0].min}분`:`업무 ${ws.length}건 (${hm(mins)})`;
+    let r=null;if(REAL){try{r=await srv('tdb_delete',{kind:'업무',ids:ws.map(w=>w.id),label})}catch(e){return}}
+    ws.forEach(w=>{WORK.splice(WORK.indexOf(w),1);const d=w.dec&&DECBY.get(w.dec);if(d)d.labor-=w.min*WAGE});
+    const it=trashPush('업무',label,`결정 ${decs.size}건 인건비 −${won(mins*WAGE)}`,()=>{ws.forEach(w=>{WORK.push(w);const d=w.dec&&DECBY.get(w.dec);if(d)d.labor+=w.min*WAGE});WORK.sort((a,b)=>b.t-a.t)},r&&r.id);
+    sel('work').clear();afterChange();toastUndo(`<b>${label}</b> 지웠어요`,REAL?()=>restoreTrash(it.id):()=>{TRASH.splice(TRASH.indexOf(it),1);it.restore();afterChange()})}});
+}
+function editWork(id){const w=WORK.find(x=>x.id===+id);if(!w)return;
+  confirmBox({title:'걸린 시간 고치기',danger:false,ok:'고치기',body:`<p>${DK[w.key].name} · ${w.kind} · ${iso(w.t)}</p><label class="fld">걸린 시간(분) <input id="wmin" type="number" min="1" max="600" value="${w.min}"></label><p class="dl">고친 사람·시각이 남고, 측정 방법이 「직접 고침」으로 바뀌어요.</p>`,
+   onOk:async()=>{const v=Math.max(1,Math.min(600,+($('#wmin')||{}).value||w.min));const old=w.min,d=w.dec&&DECBY.get(w.dec);if(REAL){try{await srv('tdb_work_edit',{wid:w.id,minutes:v})}catch(e){return}}if(d)d.labor+=(v-old)*WAGE;w.min=v;w.auto=false;w.fixed=true;afterChange();toastUndo(`${old}분 → <b>${v}분</b>으로 고쳤어요`,()=>{if(REAL)srv('tdb_work_edit',{wid:w.id,minutes:old}).catch(()=>{});if(d)d.labor-=(v-old)*WAGE;w.min=old;w.auto=true;w.fixed=false;afterChange()})}});
+  setTimeout(()=>{const i=$('#wmin');if(i){i.focus();i.select()}},30)}
+
+/* --- 엑셀로 받기 (CSV, 엑셀에서 바로 열림) --- */
+function exportCSV(name,head,rows){if(API){srv('tdb_export',{name,head,rows}).then(p=>{toast(`「${String(p).split(/[\\/]/).pop()}」 ${rows.length.toLocaleString()}줄 저장 — 내보내기 폴더`);API('reveal',{path:p}).catch(()=>{})}).catch(()=>{});return}
+ const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const csv='﻿'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n');const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`${name}_${iso(Date.now())}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast(`<b>${rows.length}줄</b>을 엑셀 파일(${name})로 받았어요.`)}
+
+/* ---------------- 의사결정 (고르기·지우기) ---------------- */
+function vDec(){
+  const all=DEC.filter(d=>inBook(d.key)&&okStaff(d.key));
+  const rows=all.filter(d=>F.dfol==='전체'||(F.dfol==='추천대로'?d.follow===true:F.dfol==='다르게'?d.follow===false:F.dfol==='옮겨 옴'?d.follow==null:!d.done));
+  const done=all.filter(d=>d.done),y=done.filter(d=>d.follow===true),n=done.filter(d=>d.follow===false);
+  const net=a=>a.reduce((s,d)=>s+d.got-d.cost-d.labor,0)/Math.max(1,a.length);
+  const why={};for(const d of all)if(d.follow===false)why[d.why]=(why[d.why]||0)+1;
+  const vis=rows.slice(0,F.lim),keys=vis.map(d=>String(d.id));
+  const pick=()=>rows.filter(d=>sel('dec').has(String(d.id)));
+  window._decPick=pick;
+  return head('의사결정 DB','결정할 때의 숫자(근거)·엔진 추천·고른 조치·이유를 그때 모습 그대로 남깁니다. 잘못 남긴 결정은 지울 수 있고, 휴지통에서 30일 안에 되돌릴 수 있어요.')+`<div class="sec">
+  <div class="tiles"><div class="tile"><div class="l">결정</div><div class="v">${all.length}</div><div class="s">결과 기다림 ${all.filter(d=>!d.done).length}</div></div>
+  <div class="tile"><div class="l">추천대로 한 비율</div><div class="v">${pct(all.filter(d=>d.follow===true).length/Math.max(1,all.filter(d=>d.follow!=null).length),0)}</div><div class="s">다르게 ${all.filter(d=>d.follow===false).length}건 · 옮겨 옴 ${all.filter(d=>d.follow==null).length}건</div></div>
+  <div class="tile"><div class="l">추천대로 — 1건 실제 이익</div><div class="v">${man(net(y))}</div><div class="s">${y.length}건</div></div>
+  <div class="tile"><div class="l">다르게 — 1건 실제 이익</div><div class="v">${man(net(n))}</div><div class="s">${n.length}건</div></div></div>
+  <div class="card"><h3>다르게 한 이유 <small>모이면 엔진 규칙을 고칠 단서 · 누르면 그 결정만</small></h3><div class="bd row">${Object.entries(why).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<button class="tag" style="cursor:pointer" onclick="F.dfol='다르게';draw()">${k} ${v}</button>`).join('')}</div></div>
+  <div class="card"><div class="filters" style="border-bottom:1px solid var(--line)">${['전체','추천대로','다르게','옮겨 옴','결과 기다림'].map(k=>`<button class="chip ${F.dfol===k?'on':''}" onclick="F.dfol='${k}';draw()">${k}</button>`).join('')}<span style="margin-left:auto"></span>${staffChips()}</div>
+  ${selbar('dec',[['엑셀로 받기',"exportCSV('의사결정',['날짜','채무자키','이름','담당','엔진 추천','고른 조치','추천대로','이유','회수','비용+인건비','실제 이익'],_decPick().map(d=>[iso(d.t),d.key,DK[d.key].name,d.staff,d.rec,d.pick,d.follow?'예':'아니오',d.why,d.got,d.cost+d.labor,d.done?d.got-d.cost-d.labor:'기다림']))"],['지우기',"delDecisions([...sel('dec')])",1]],keys)}
+  <div class="tw"><table class="t"><thead><tr>${ckAll('dec',keys)}<th>날짜</th><th>채무자</th><th>담당</th><th>그때 근거</th><th>엔진 추천</th><th class="n">그때 예상 이익</th><th>고른 조치</th><th>이유</th><th class="n">회수</th><th class="n">비용+인건비</th><th class="n">실제 이익</th><th></th></tr></thead><tbody>
+  ${vis.map(d=>`<tr class="click ${sel('dec').has(String(d.id))?'sel':''}" onclick="openD('${d.key}')">${ck('dec',String(d.id))}<td class="dt">${iso(d.t)}</td><td>${DK[d.key].name} <span class="faint">${d.key}</span></td><td>${d.staff}</td><td>잔액 ${man(d.basis.bal)} · ${d.basis.stage}</td><td>${d.rec}</td><td class="n">${man(d.recEv)}</td><td><b>${d.pick}</b> ${d.follow===false?'<span class="tag ink">다르게</span>':d.follow==null?'<span class="tag dash">옮겨 옴</span>':''}</td><td>${d.why}</td><td class="n">${man(d.got)}</td><td class="n">${man(d.cost+d.labor)}</td><td class="n">${d.done?'<b>'+man(d.got-d.cost-d.labor)+'</b>':'<span class="tag dash">기다림</span>'}</td>${rowDel(`delDecisions(['${d.id}'])`,'이 결정 지우기 (휴지통)')}</tr>`).join('')}
+  </tbody></table></div>${more(rows.length)}</div></div>`;
+}
+/* ---------------- 업무 이력 (고르기·지우기·시간 고치기) ---------------- */
+function vWork(){
+  const all=WORK.filter(w=>inBook(w.key)&&okStaff(w.key));
+  const kinds=[...new Set(WORK.map(w=>w.kind))];
+  const m30=all.filter(w=>inLast(w.t,30));
+  const sum=kinds.map(k=>{const r=all.filter(w=>w.kind===k&&inLast(w.t,365));const m=r.reduce((s,w)=>s+w.min,0);return {k,n:r.length,m,avg:r.length?m/r.length:0,auto:r.filter(w=>w.auto).length}}).sort((a,b)=>b.m-a.m);
+  const mxm=Math.max(1,...sum.map(x=>x.m));
+  const rows=all.filter(w=>F.wk==='전체'||w.kind===F.wk),vis=rows.slice(0,F.lim),keys=vis.map(w=>String(w.id));
+  window._wkPick=()=>rows.filter(w=>sel('work').has(String(w.id)));
+  return head('업무 이력 DB','누가 · 언제 · 어느 채무자에 · 무슨 일을 · 몇 분. 잘못 잰 시간은 고치고, 잘못 남은 줄은 지울 수 있어요 (휴지통 30일).')+`<div class="sec">
+  <div class="tiles"><div class="tile"><div class="l">최근 30일 업무</div><div class="v">${m30.length.toLocaleString()}건</div><div class="s">${hm(m30.reduce((s,w)=>s+w.min,0))}</div></div>
+  <div class="tile"><div class="l">1건 평균</div><div class="v">${(m30.reduce((s,w)=>s+w.min,0)/Math.max(1,m30.length)).toFixed(1)}분</div><div class="s">최근 30일</div></div>
+  <div class="tile"><div class="l">저절로 잰 것</div><div class="v">${pct(all.filter(w=>w.auto).length/Math.max(1,all.length),0)}</div><div class="s">직접 적음·고침 ${all.filter(w=>!w.auto).length.toLocaleString()}</div></div>
+  <div class="tile"><div class="l">결정과 이어진 업무</div><div class="v">${pct(all.filter(w=>w.dec).length/Math.max(1,all.length),0)}</div><div class="s">이어져야 전략별 비용이 나옴</div></div></div>
+  <div class="card"><h3>업무 종류별 시간 <small>최근 12개월 · 누르면 그 업무만</small></h3>
+  <div class="tw" style="max-height:none"><table class="t"><thead><tr><th>업무</th><th class="n">건수</th><th class="n">1건 평균</th><th class="n">합</th><th></th><th class="n">저절로 잼</th></tr></thead><tbody>
+  ${sum.map(x=>`<tr class="click" onclick="F.wk='${x.k}';draw()"><td><b>${x.k}</b></td><td class="n">${x.n.toLocaleString()}</td><td class="n">${x.avg.toFixed(1)}분</td><td class="n">${hm(x.m)}</td><td style="width:160px">${hbar(x.m,mxm)}</td><td class="n">${pct(x.auto/Math.max(1,x.n),0)}</td></tr>`).join('')}
+  </tbody></table></div></div>
+  <div class="card"><div class="filters" style="border-bottom:1px solid var(--line)">${['전체',...kinds].map(k=>`<button class="chip ${F.wk===k?'on':''}" onclick="F.wk='${k}';draw()">${k==='전체'?'업무 전체':k}</button>`).join('')}<span style="margin-left:auto"></span>${staffChips()}</div>
+  ${selbar('work',[['엑셀로 받기',"exportCSV('업무이력',['날짜','시각','담당','업무','채무자키','이름','걸린 분','잰 방법','이어진 결정'],_wkPick().map(w=>[iso(w.t),w.time,w.staff,w.kind,w.key,DK[w.key].name,w.min,w.auto?'저절로':'직접',w.dec?(DECBY.get(w.dec)||{}).pick:'']))"],['지우기',"delWork([...sel('work')])",1]],keys)}
+  <div class="tw"><table class="t"><thead><tr>${ckAll('work',keys)}<th>날짜</th><th>시각</th><th>담당</th><th>업무</th><th>채무자</th><th class="n">걸린 시간</th><th>잰 방법</th><th>이어진 결정</th><th></th><th></th></tr></thead><tbody>
+  ${vis.map(w=>{const dc=w.dec&&DECBY.get(w.dec);return `<tr class="click ${sel('work').has(String(w.id))?'sel':''}" onclick="openD('${w.key}')">${ck('work',String(w.id))}<td class="dt">${iso(w.t)}</td><td>${w.time}</td><td>${w.staff}</td><td>${w.kind}</td><td>${DK[w.key].name} <span class="faint">${w.key}</span></td><td class="n">${w.min}분</td><td>${w.fixed?'<span class="src">직접 고침</span>':w.auto?'<span class="src">저절로</span>':'<span class="src">직접 적음</span>'}</td><td>${dc?dc.pick+' <span class="faint">('+iso(dc.t)+')</span>':'<span class="faint">-</span>'}</td><td onclick="event.stopPropagation()"><button class="btn sm" onclick="editWork(${w.id})">시간 고치기</button></td>${rowDel(`delWork(['${w.id}'])`,'이 업무 지우기 (휴지통)')}</tr>`}).join('')}
+  </tbody></table></div>${more(rows.length)}</div></div>`;
+}
+
+/* ---------------- 채무자 목록: 지우지 않음 → 담당 바꾸기 · 종결 처리 · 엑셀 ---------------- */
+function bulkStaff(){const ks=[...sel('deb')];confirmBox({title:`채무자 ${ks.length}명 담당 바꾸기`,danger:false,ok:'바꾸기',body:`<label class="fld">새 담당 <select id="nst">${STAFF.map(s=>`<option>${s}</option>`).join('')}</select></label><p class="dl">앞으로 남는 업무·결정은 새 담당 이름으로 쌓이고, 지난 기록은 그때 담당 그대로예요.</p>`,
+  onOk:async()=>{const ns=$('#nst')?$('#nst').value:STAFF[0];const old=ks.map(k=>[k,DK[k].staff]);if(REAL){try{await srv('tdb_assign',{keys:ks,staff:ns})}catch(e){return}}ks.forEach(k=>DK[k].staff=ns);sel('deb').clear();afterChange();toastUndo(`<b>${ks.length}명</b> 담당을 ${ns}(으)로 바꿨어요`,()=>{if(REAL)srv('tdb_unassign',{old}).catch(()=>{});old.forEach(([k,s])=>DK[k].staff=s);afterChange()})}})}
+function bulkClose(){const ks=[...sel('deb')].filter(k=>DK[k].stage<6);confirmBox({title:`${ks.length}명을 종결 처리할까요?`,ok:'종결 처리',danger:false,body:`<p>채무자는 <b>지우지 않아요</b> — 기록은 남기고 「종결」 단계로 옮겨 오늘 할 일·엔진 추천에서 빠져요.</p><label class="fld">사유 <select id="cwhy">${['완제','화해 완료','면책','시효 완성','매각','그 밖'].map(x=>`<option>${x}</option>`).join('')}</select></label>`,
+  onOk:async()=>{const why=$('#cwhy')?$('#cwhy').value:'그 밖';const back=[];let sb=null;if(REAL){try{sb=await srv('tdb_close',{keys:ks,why})}catch(e){return}}ks.forEach(k=>{const d=DK[k];back.push([d,d.stage]);EV.unshift({t:BASE,key:k,item:'단계',from:STAGES[d.stage],to:'종결',src:'직접'});CLOSE.unshift({t:BASE,key:k,why,got:d.paid});d.stage=6;d.stageAt.push([BASE,6])});
+   sel('deb').clear();afterChange();toastUndo(`<b>${ks.length}명</b> 종결 처리 (${why})`,()=>{if(REAL)srv('tdb_unclose',{back:sb}).catch(()=>{});back.forEach(([d,s])=>{d.stage=s;d.stageAt.pop();EV.splice(EV.findIndex(e=>e.key===d.key&&e.to==='종결'),1);CLOSE.splice(CLOSE.findIndex(c=>c.key===d.key),1)});afterChange()})}})}
+const _vState=vState;
+function vStateSel(){
+  let html=_vState();
+  if(F.sub!=='list')return html;
+  const rows=DEB.filter(d=>inBook(d.key)&&okStaff(d.key)&&(F.stage==='전체'||STAGES[d.stage]===F.stage)&&(!F.q||(d.name+d.key).includes(F.q))).sort((a,b)=>b.bal-a.bal).slice(0,F.lim);
+  const keys=rows.map(d=>d.key);
+  html=html.replace('<div class="tw"><table class="t"><thead><tr><th>채무자</th>',selbar('deb',[['엑셀로 받기',"exportCSV('채무자',['채무자키','이름','채권','담당','단계','원금','잔액','시효 끝'],[...sel('deb')].map(k=>{const d=DK[k];return [k,d.name,d.book,d.staff,STAGES[d.stage],d.orig,d.bal,iso(d.sihyo)]}))"],['담당 바꾸기','bulkStaff()'],['종결 처리','bulkClose()']],keys)+'<div class="tw"><table class="t"><thead><tr>'+ckAll('deb',keys)+'<th>채무자</th>');
+  let i=0;html=html.replace(/<tr class="click" onclick="openD\('(D\d+)'\)"><td><b>/g,(m,k)=>`<tr class="click ${sel('deb').has(k)?'sel':''}" onclick="openD('${k}')">${ck('deb',k)}<td><b>`);
+  return html+'<p class="dl" style="margin-top:8px">채무자는 지우지 않아요. 잘못 들어온 채무자는 원자료를 고쳐 다시 넣으면 「바뀐 기록」과 함께 바로잡혀요.</p>';
+}
+
+/* ---------------- 지금 프로그램 화면에도 같은 기능 ---------------- */
+const _mCase=MODS['m-case'].v;
+MODS['m-case'].v=function(){
+  const r=CASES.filter(c=>(MF.f==='전체'||(MF.f==='바뀐 것만'&&c.chg)||(MF.f==='송달 안 됨'&&c.bad)||(MF.f==='확정·인용'&&/확정|인용/.test(c.st)))&&mq(c.no+DK[c.key].name));
+  const vis=r.slice(0,200),keys=vis.map(c=>c.no);window._casePick=()=>CASES.filter(c=>sel('case').has(c.no));
+  return mhead('사건 조회','대법원 나의사건검색으로 사건 진행을 확인해요. 바뀐 내용은 채권 상태 DB에 저절로 남아요.',['채권 상태','업무 이력'])+`<div class="sec">
+   ${mtiles([['조회할 사건',CASES.length.toLocaleString()+'건','지급명령 · 압류 · 경매'],['최근 조회에서 바뀜',CASES.filter(c=>c.chg).length+'건','단계·송달 결과'],['송달 안 됨',CASES.filter(c=>c.bad).length+'건','주소보정 필요',CASES.some(c=>c.bad)?'var(--bad)':''],['마지막 조회','오늘 08:40','다음 자동 조회 내일 08:30']])}
+   <div class="card">${mfilter(['전체','바뀐 것만','송달 안 됨','확정·인용'])}
+   ${selbar('case',[['고른 사건 지금 조회',"toast('<b>'+sel('case').size+'건</b>을 조회 줄에 올렸어요. 보안문자는 한 번만 입력하면 돼요.');sel('case').clear();draw()"],['엑셀로 받기',"exportCSV('사건',['사건번호','법원','종류','채무자키','이름','지금 상태','다음 할 일','마지막 조회'],_casePick().map(c=>[c.no,c.court,c.kind,c.key,DK[c.key].name,c.st,nextOf(c),iso(c.look)]))"],['조회 목록에서 빼기',"delCases([...sel('case')])",1]],keys)}
+   <div class="tw"><table class="t"><thead><tr>${ckAll('case',keys)}<th>사건번호</th><th>법원</th><th>종류</th><th>채무자</th><th>지금 상태</th><th>다음 할 일</th><th>마지막 조회</th><th></th><th></th></tr></thead><tbody>
+   ${vis.map(c=>`<tr class="click ${sel('case').has(c.no)?'sel':''}" onclick="openD('${c.key}')">${ck('case',c.no)}<td><b>${c.no}</b></td><td>${c.court}</td><td>${c.kind}</td><td>${dn(c.key)}</td><td>${c.bad?`<span style="color:var(--bad)">● ${c.st}</span>`:c.st}${c.chg?' <span class="tag ink">바뀜</span>':''}</td><td class="sub">${nextOf(c)}</td><td class="dt">${iso(c.look)}</td><td onclick="event.stopPropagation()">${c.bad?'<button class="btn sm pri">주소보정서 만들기</button>':''}</td>${rowDel(`delCases(['${c.no}'])`,'조회 목록에서 빼기')}</tr>`).join('')}
+   </tbody></table></div><div class="more">전체 ${r.length.toLocaleString()}건${r.length>200?' · 200건까지 보임':''}</div></div></div>`};
+function delCases(nos){const cs=CASES.filter(c=>nos.includes(c.no));if(!cs.length)return;
+  confirmBox({title:`사건 ${cs.length}건을 조회 목록에서 뺄까요?`,ok:'목록에서 빼기',body:`<p>이제 자동 조회를 하지 않아요. <b>지금까지 남은 바뀐 기록·결정·입금은 그대로</b>예요.</p><div class="cfm-links"><div>휴지통에서 30일 안에 되돌리면 다시 조회해요</div>${cs.some(c=>!/확정|배당 끝|인용 · 송달됨/.test(c.st))?'<div class="warnline">아직 끝나지 않은 사건이 있어요 — 빼면 송달·확정 소식을 놓칠 수 있어요</div>':''}</div>`,
+  onOk:()=>{cs.forEach(c=>CASES.splice(CASES.indexOf(c),1));const label=cs.length===1?cs[0].no:`사건 ${cs.length}건`;const it=trashPush('사건',label,'자동 조회 멈춤',()=>{cs.forEach(c=>CASES.push(c));CASES.sort((a,b)=>b.t-a.t)});sel('case').clear();draw();toastUndo(`<b>${label}</b> 조회 목록에서 뺐어요`,()=>{TRASH.splice(TRASH.indexOf(it),1);it.restore();draw()})}})}
+
+MODS['m-legal'].v=function(){
+  const T=['지급명령 신청서','채권압류 및 추심명령 신청서','부동산 강제경매 신청서','재산조회 신청서','재산명시 신청서','주소보정서','송달장소 변경','분할 상환 약정서'];
+  const r=DOCS.filter(d=>(MF.f==='전체'||d.st===MF.f)&&mq(d.doc+DK[d.key].name));const vis=r.slice(0,200);const keys=vis.map((d,i)=>String(DOCS.indexOf(d)));
+  return mhead('법조치 서류 · 송달','양식을 골라 채무자 정보를 채워 서류를 만들어요. 만든 시간과 고른 조치가 함께 남아요.',['업무 이력','의사결정','성과 (비용)'])+`<div class="sec">
+   <div class="card"><h3>서류 만들기 <small>채무자 원장 값이 저절로 채워져요</small></h3><div class="bd" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px">${T.map(t=>`<button class="op" style="text-align:left"><div class="t1"><span>${t}</span><span class="faint">→</span></div><div class="t2">인지대·송달료 기준표 값 사용</div></button>`).join('')}</div></div>
+   <div class="card">${mfilter(['전체','접수 기다림','접수됨'])}
+   ${selbar('doc',[['엑셀로 받기',"exportCSV('서류',['만든 날','서류','채무자키','이름','담당','걸린 분','상태'],[...sel('doc')].map(i=>DOCS[+i]).filter(Boolean).map(d=>[iso(d.t),d.doc,d.key,DK[d.key].name,d.staff,d.min,d.st]))"],['지우기 (접수 전만)',"delDocs([...sel('doc')])",1]],keys)}
+   <div class="tw"><table class="t"><thead><tr>${ckAll('doc',keys)}<th>만든 날</th><th>서류</th><th>채무자</th><th>담당</th><th class="n">걸린 시간</th><th>상태</th><th></th></tr></thead><tbody>
+   ${vis.map(d=>{const i=String(DOCS.indexOf(d));const can=d.st!=='접수됨';return `<tr class="click ${sel('doc').has(i)?'sel':''}" onclick="openD('${d.key}')">${ck('doc',i)}<td class="dt">${iso(d.t)}</td><td><b>${d.doc}</b></td><td>${dn(d.key)}</td><td>${d.staff}</td><td class="n">${d.min}분</td><td>${d.st==='접수됨'?'<span style="color:var(--good)">● 접수됨</span>':'<span style="color:var(--warn)">● 접수 기다림</span>'}</td>${can?rowDel(`delDocs(['${i}'])`,'이 서류 지우기 (휴지통)'):`<td class="rdc"><button class="rdel off" data-tip="법원에 접수된 서류는 지울 수 없어요 — 취하는 사건 조회에서">${ico('trash')}</button></td>`}</tr>`}).join('')}</tbody></table></div><div class="more">전체 ${r.length}건 · 법원에 접수된 서류는 지울 수 없어요</div></div></div>`};
+function delDocs(idx){const ds=idx.map(i=>DOCS[+i]).filter(Boolean);const ok=ds.filter(d=>d.st!=='접수됨'),no=ds.length-ok.length;
+  if(!ok.length){confirmBox({title:'지울 수 없어요',danger:false,ok:'알겠어요',body:'<p>고른 서류는 모두 법원에 <b>접수됨</b> 상태예요. 접수된 서류는 지우지 않고, 필요하면 사건 조회에서 취하로 처리해요.</p>',onOk:()=>{}});return}
+  confirmBox({title:`서류 ${ok.length}건을 지울까요?`,body:`<p>아직 접수 전이라 지워도 법원 사건에는 영향이 없어요. 휴지통에서 30일 안에 되돌릴 수 있어요.</p>${no?`<p class="warnline">접수된 ${no}건은 빼고 지워요.</p>`:''}<div class="cfm-links"><div>서류를 만든 <b>업무 시간</b>은 남겨요 (실제로 한 일이니까요)</div></div>`,
+  onOk:()=>{ok.forEach(d=>d.gone=true);const label=ok.length===1?ok[0].doc:`서류 ${ok.length}건`;ok.forEach(d=>DOCS.splice(DOCS.indexOf(d),1));const it=trashPush('서류',label,'업무 시간은 남김',()=>{ok.forEach(d=>{delete d.gone;DOCS.push(d)});DOCS.sort((a,b)=>b.t-a.t)});sel('doc').clear();draw();toastUndo(`<b>${label}</b> 지웠어요`,()=>{TRASH.splice(TRASH.indexOf(it),1);it.restore();draw()})}})}
+
+/* 원자료: 담아 둔 자료 빼기 */
+const STAGED=[['01_채무자','2026-11-25',40000,'ok'],['02_법조치','2026-11-25',61230,'ok'],['03_입금','2026-11-25',152880,'ok'],['04_해제','2026-11-25',3120,'ok'],['05_재산','2026-10-31',28400,'old'],['06_주소','2026-11-25',40000,'ok'],['07_연락','',0,'none'],['08_채무조정','2026-11-25',2210,'ok']];
+const _mImp=MODS['m-imp'].v;
+MODS['m-imp'].v=function(){let h=_mImp();
+  const tbl=`<table class="t"><thead><tr><th>자료</th><th>담은 날</th><th class="n">줄 수</th><th>상태</th><th></th></tr></thead><tbody>${STAGED.map(([n,d,c,s],i)=>`<tr><td><b>${n}</b></td><td>${d||'-'}</td><td class="n">${c?c.toLocaleString():'-'}</td><td>${s==='ok'?'<span style="color:var(--good)">● 최신</span>':s==='old'?'<span style="color:var(--warn)">● 지난달 자료 — 다시 담기</span>':'<span class="faint">● 안 넣음 (선택)</span>'}</td><td class="n">${c?`<button class="btn sm" onclick="unstage(${i})">빼기</button>`:''}</td></tr>`).join('')}</tbody></table>`;
+  return h.replace(/<table class="t"><thead><tr><th>자료<\/th>[\s\S]*?<\/table>/,tbl).replace('8가지 중 6가지 최신',`8가지 중 ${STAGED.filter(s=>s[3]==='ok').length}가지 최신`)};
+function unstage(i){const s=STAGED[i];confirmBox({title:`${s[0]}을 담아 둔 자료에서 뺄까요?`,ok:'빼기',body:`<p>아직 넣기 전 자료라 <b>DB에는 영향이 없어요.</b> 다시 담으면 지난번 맞춘 칸·값을 기억하고 있어요.</p>`,onOk:()=>{const old=s.slice();s[1]='';s[2]=0;s[3]='none';draw();toastUndo(`<b>${old[0]}</b> 뺐어요`,()=>{STAGED[i]=old;draw()})}})}
+
+/* 설정 › 휴지통 */
+const _mSet=MODS['m-set'].v;
+function trashCard(){return `<div class="card" id="trash"><h3>휴지통 <small>지운 것은 30일 동안 여기 있다가 저절로 완전히 지워져요 · 완전히 지운 것도 감사 기록 한 줄은 남아요</small></h3>
+ ${(REAL?SRV_TRASH:TRASH).length?`<div class="tw" style="max-height:none;margin-top:12px"><table class="t"><thead><tr><th>지운 때</th><th>누가</th><th>무엇</th><th>내용</th><th>이어진 것</th><th>남은 날</th><th></th></tr></thead><tbody>${(REAL?SRV_TRASH:TRASH).map(x=>`<tr><td class="dt">${x.at||''}</td><td>${x.by}</td><td><span class="tag">${x.kind}</span></td><td><b>${esc(x.label)}</b></td><td class="sub">${x.links}</td><td>30일</td><td class="n" style="white-space:nowrap"><button class="btn sm" onclick="restoreTrash('${x.id}')">${ico('undo')}되돌리기</button> <button class="btn sm dng" onclick="purgeTrash('${x.id}')">완전히 지우기</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="bd"><div class="note">비어 있어요. 분석 › 의사결정·업무 이력, 사건 조회, 서류 목록에서 지운 것이 여기 와요.</div></div>`}</div>`}
+MODS['m-set'].v=function(){return _mSet().replace(/<\/div>$/,'')+trashCard()+'</div>'};
+
+ATABS[0][3]=vStateSel;
+
+/* ======================= 둘러보기 ======================= */
+const TOUR=[
+ ['#t-alert','먼저 챙길 일','오늘 꼭 봐야 할 것만 한 줄로 모았어요. 「챙길 일 보기」를 누르면 아래 표로 가요.'],
+ ['#t-kpi','숫자 4개','회수 · 회수율 · 생산성 · 추천대로 했을 때 이익. <b>?</b>에 마우스를 올리면 쉬운 설명이 나와요.'],
+ ['#t-todo','오늘 할 일','엔진이 <b>지금 하면 가장 남는 채무자</b>부터 줄 세웠어요. 「시작하기」를 누르고 위에서부터 하면 돼요.'],
+ ['#t-hero','채권 흐름','단계별 채무자예요. <b>빗금은 1년째 그대로인 사람</b>이라, 빗금이 많은 단계가 일이 멈춘 곳이에요. 막대를 누르면 아래에 설명이 나와요.'],
+ ['#sb','왼쪽 메뉴','지금 쓰는 프로그램 화면(사건 조회 · 서류 · 배당기일 …)도 여기 있어요. 빨간 숫자는 바로 볼 일이에요.']];
+function tour(i){const tv=$('#tov');if(i>=TOUR.length){tv.style.display='none';return}
+ const [sel,h,p]=TOUR[i];const el=$(sel);if(!el){tv.style.display='none';return}const r=el.getBoundingClientRect();tv.style.display='block';
+ Object.assign($('#hole').style,{left:r.left-6+'px',top:r.top-6+'px',width:r.width+12+'px',height:r.height+12+'px'});
+ const pop=$('#pop');const right=r.right+340<innerWidth;const px=right?r.right+16:Math.max(12,r.left-336);const py=Math.min(innerHeight-220,Math.max(12,r.top+(sel==='#t-hero'?r.height/2-90:0)));
+ Object.assign(pop.style,{left:(r.width>innerWidth*.5?r.left+r.width/2-160:px)+'px',top:(r.width>innerWidth*.5?Math.min(innerHeight-220,r.bottom+14):py)+'px'});el.scrollIntoView({block:'nearest'});
+ pop.innerHTML=`<div class="st">${i+1} / ${TOUR.length}</div><h4>${h}</h4><p>${p}</p><div class="row"><button class="btn sm" onclick="tour(99)">그만 보기</button><button class="btn sm pri" onclick="tour(${i+1})">${i+1<TOUR.length?'다음':'끝'}</button></div>`;}
+
+/* ======================= 그리기 ======================= */
+const VIEWS={home:vHome,today:vToday,an:vAn,data:vDataW};
+function draw(anim){
+ const m=$('#memo'),mv=m?m.value:'';const a=document.activeElement,pos=a&&a.tagName==='INPUT'?a.selectionStart:null;
+ ANIM=anim===true;shell();$('#main').innerHTML=VIEWS[VIEW]?VIEWS[VIEW]():`<div class="an fade">${MODS[VIEW].v()}</div>`;
+ if(!ANIM)$('#main').querySelectorAll('.fade').forEach(x=>{x.style.animation='none';x.style.opacity='1';x.style.transform='none'});
+ if(VIEW==='home')afterHome();countUp($('#main'));
+ const m2=$('#memo');if(m2&&mv)m2.value=mv;
+ if(anim===1&&pos!==null){const i=$('#main input');if(i){i.focus();i.setSelectionRange(pos,pos)}}
+}
+function go(v){VIEW=v;F.lim=200;MF.q='';MF.f='전체';$('#main').scrollTop=0;closeD();draw(true)}
+/* ======================= 종합관리 안에서 쓰기 (업무.db) · 밖에서 열면 예시 자료 ======================= */
+const EMBED=/embed=1/.test(location.search);
+const API=(()=>{try{return EMBED&&typeof parent.api==='function'?(n,a)=>parent.api(n,a||{}):null}catch(e){return null}})();
+let INFO={},STORAGE=null;
+async function srv(name,args){
+  if(!API)throw new Error('종합관리 안에서만 저장돼요');
+  try{return await API(name,args||{})}catch(e){toast('저장하지 못했어요: '+esc(e.message||e));throw e}
+}
+/* 종합관리 화면으로 가기 (업무 도구 · 챙길 일 「다음 단계」) */
+const APP_SCREEN={'m-case':'pick','m-legal':'fm','m-div':'dv_ledger','m-rehab':'lg_rehab','m-auc':'auction','m-imp':'rc_data','m-dlv':'lg_dlv'};
+MODS['m-set'].n='통합 DB 설정';
+const BACK_TO_APP={home:'tdb_home',today:'tdb_today',an:'tdb_an',data:'tdb_link','m-set':'tdb_set'};
+function bootMsg(t){const m=$('#main');if(m)m.innerHTML=`<div style="padding:60px;text-align:center;color:var(--sub)">${t}</div>`}
+async function loadData(){
+  DEB=[];EV=[];WORK=[];DEC=[];PAY=[];COST=[];CLOSE=[];SRV_TRASH=[];
+  if(API){
+    try{INFO=await API('tdb_info')}catch(e){INFO={}}
+    if(!INFO.demo){
+      bootMsg('업무.db 불러오는 중…');
+      const j=await API('tdb_load');
+      if((j.D||[]).length){fromServer(j);EXT=INFO.ext||EXT;try{STORAGE=await API('tdb_storage')}catch(e){}prepare();return 'real'}
+      return 'empty';
+    }
+  }
+  genDemo(+((/n=(\d+)/.exec(location.hash)||[])[1])||420);prepare();buildMods();return 'demo';
+}
+async function reload(){const v=VIEW;await loadData();QC=null;AGG=null;VIEW=v;draw()}
+let MODE='demo';
+async function boot(){
+  const t0=performance.now();
+  /* 화면 모양: 종합관리 안이면 종합관리 메뉴·테마를 씀 */
+  if(EMBED){document.documentElement.classList.add('embed');
+    const th=()=>{try{const p=parent.document.documentElement.dataset.theme||parent.document.body.dataset.theme;setTheme(p==='dark'?'dark':'light')}catch(e){setTheme('light')}};th();
+    try{new MutationObserver(th).observe(parent.document.documentElement,{attributes:true,attributeFilter:['data-theme']})}catch(e){}}
+  else{let t='light';try{t=localStorage.getItem('tdb4-theme')||'light'}catch(e){}if(/dark/.test(location.hash))t='dark';setTheme(t)}
+  try{MODE=await loadData()}catch(e){MODE='error';bootMsg('업무.db를 열지 못했어요: '+esc(e.message||e));return}
+  {const h=location.hash.slice(1).replace(/[,&]?(light|dark|down|n=\d+)/g,'').split('-');if(h[0]==='m'&&MODS['m-'+h[1]])VIEW='m-'+h[1];else if(VIEWS[h[0]])VIEW=h[0];if(h[1]&&h[0]==='an')ATAB=h[1]}
+  if(MODE==='empty'&&VIEW!=='m-set')VIEW='empty';
+  if(MODE==='real'){ME=INFO.me&&STAFF.includes(INFO.me)?INFO.me:'팀 전체';MODS['m-set'].v=realSet}
+  draw(true);window.__t={first:Math.round(performance.now()-t0)};setTimeout(()=>window.__done=true,1500);
+}
+/* 메시지: 종합관리 메뉴에서 화면 고르기 · 다시 불러오기 */
+window.addEventListener('message',e=>{const m=e.data||{};if(m.tdbGo){const v=m.tdbGo;if(v===VIEW&&!m.force)return;if(MODE==='empty'&&v!=='m-set'){VIEW='empty';draw();return}go(v)}if(m.tdbReload)reload()});
+/* 화면 이동: 업무 도구는 종합관리 화면으로 */
+const _go=go;
+go=function(v){if(EMBED&&APP_SCREEN[v]){try{parent.go(APP_SCREEN[v])}catch(e){}return}if(EMBED&&BACK_TO_APP[v]){try{parent.tdbMark&&parent.tdbMark(BACK_TO_APP[v])}catch(e){}}return _go(v)};
+/* 자료가 아직 없을 때 */
+VIEWS.empty=()=>`<div class="an fade" style="max-width:760px;margin:40px auto"><div class="card"><div class="bd" style="padding:28px">
+ <h2 style="font-size:22px;font-weight:800;margin-bottom:8px">통합 대시보드를 채울 자료가 아직 없어요</h2>
+ <p class="sub" style="line-height:1.8">통합 대시보드는 <b>회수 분석에 넣은 원자료</b>(채무자 · 계좌 · 법조치 · 입금)로 채무자 상태와 성과를 채우고,<br>여기서 남기는 <b>결정 · 업무 시간</b>을 더해 엔진이 「오늘 할 일」을 골라요.</p>
+ <div class="row" style="margin-top:18px"><button class="btn pri" onclick="try{parent.go('rc_data')}catch(e){}">회수 자료 넣으러 가기 →</button><button class="btn" onclick="DEB=[];genDemo(420);prepare();buildMods();MODE='demo';REAL=false;go('home')">예시 자료로 둘러보기</button></div>
+ <p class="dl" style="margin-top:14px">자료는 채권 폴더의 tdb/업무.db 한 파일에 쌓여요. 하루 한 번 저절로 백업하고, 켤 때 점검해요.</p></div></div></div>`;
+
+/* ---------- 설정 (실제): 기준값 고치기 · 저장 공간 · 휴지통 ---------- */
+function realSet(){
+  const S=SETTINGS,C=S.costs||{};
+  const f=(k,l,u,n)=>`<tr><td><b>${l}</b><div class="dl">${n}</div></td><td class="n"><input class="setin" data-k="${k}" type="number" min="0" value="${S[k]}"> ${u}</td></tr>`;
+  return mhead('통합 DB 설정','엔진이 계산에 쓰는 값이에요. 바꾸면 그날부터 새 엔진 버전으로 계산하고, 지난 결정은 그때 버전 그대로 남아요.',['엔진 기준 버전 v'+(META.engine_ver||1)])+`<div class="sec"><div class="grid2">
+  <div class="card"><h3>엔진 기준값</h3><div class="tw" style="margin-top:12px;max-height:none"><table class="t"><tbody>
+  ${f('wage','인건비','원 / 1분','업무 이력 시간 × 이 값')}${f('window','결과를 볼 기간','일','결정 뒤 이 기간 입금을 그 결정 덕분으로 셈')}${f('window_auction','경매 결과 기간','일','부동산 경매는 배당까지 오래 걸려서 따로')}
+  ${f('keep_days','휴지통 보관','일','지난 것은 저절로 완전히 지움')}${f('warn_mb','용량 경고선','MB','본 파일이 이보다 커지면 알림')}</tbody></table></div></div>
+  <div class="card"><h3>조치별 1건 법 비용 <small>인지대 · 송달료 · 처리 원가</small></h3><div class="tw" style="margin-top:12px;max-height:none"><table class="t"><tbody>
+  ${ACTS.map(a=>`<tr><td><b>${a.k}</b></td><td class="n"><input class="setin" data-c="${a.k}" type="number" min="0" step="1000" value="${C[a.k]??a.c}"> 원</td></tr>`).join('')}</tbody></table></div>
+  <div class="bd row"><button class="btn pri" onclick="saveSettings()">기준값 저장</button><span class="dl">저장하면 다시 계산해요</span></div></div></div>
+  ${realStorage()}${trashCard()}</div>`;
+}
+async function saveSettings(){const u={costs:{}};document.querySelectorAll('.setin').forEach(i=>{if(i.dataset.k)u[i.dataset.k]=+i.value;if(i.dataset.c)u.costs[i.dataset.c]=+i.value});
+  try{await srv('tdb_settings_save',{upd:u})}catch(e){return}await reload();toast('기준값을 저장했어요. 새 엔진 버전으로 다시 계산했어요.')}
+const mb=b=>b==null?'-':(b/1048576).toFixed(b>1e8?0:1)+'MB';
+function realStorage(){const s=STORAGE;if(!s)return '';const main=s.main,warn=(s.warn_mb||300)*1048576,arch=s.archives.reduce((a,x)=>a+x[1],0);
+  const lb=s.last_backup||{},lc=s.last_check||{},lf=s.last_check_full||{};
+  const chk=[[lb.at?'good':'warn','백업',lb.at?`${lb.at} · ${lb.sec}초 · 7일치 + 4주치 + 12달치 보관 (${s.backups}개 · ${mb(s.backup_size)})`:'아직 없음 — 지금 백업을 눌러 주세요'],
+    [lc.ok===false?'bad':'good','켤 때 빠른 점검',lc.at?`${lc.ok?'이상 없음':lc.msg} (${lc.sec}초)`:'-'],[lf.ok===false?'bad':'good','전체 점검 (주 1회)',lf.at?`${lf.at} · ${lf.ok?'이상 없음':lf.msg} (${lf.sec}초)`:'아직 없음'],
+    ['good','쓰기 방식','WAL — 쓰는 도중 꺼져도 마지막 저장까지 지켜짐'],[s.free!=null&&s.free<5e9?'warn':'good','디스크 남은 공간',s.free!=null?(s.free/1e9).toFixed(0)+'GB':'-']];
+  return `<div class="card"><h3>저장 공간 · 안정성 <small>${esc(s.path)}</small></h3><div class="bd"><div class="grid2" style="gap:18px"><div>
+   <div style="display:flex;gap:22px;flex-wrap:wrap"><div><div class="dl">본 파일</div><div class="big">${mb(main)}</div></div><div><div class="dl">보관 파일 ${s.archives.length}개</div><div class="big">${mb(arch)}</div></div><div><div class="dl">백업 ${s.backups}개</div><div class="big">${mb(s.backup_size)}</div></div></div>
+   <div style="margin-top:16px"><div style="display:flex;justify-content:space-between" class="dl"><span>본 파일 ${mb(main)}</span><span>경고선 ${s.warn_mb}MB</span></div>
+    <div style="position:relative;height:12px;border-radius:7px;background:rgba(var(--wt),.06);margin-top:6px;overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(1,Math.min(100,main/warn*100))}%;background:linear-gradient(90deg,#3d6fb8,#6f9be0);border-radius:7px"></i></div>
+    <div class="dl" style="margin-top:6px">줄 수: 채무자 ${s.rows.debtor.toLocaleString()} · 바뀐 기록 ${s.rows.state_event.toLocaleString()} · 결정 ${s.rows.decision.toLocaleString()} · 업무 ${s.rows.work.toLocaleString()} · 입금 ${s.rows.payment.toLocaleString()}</div>
+    <div class="dl" style="margin-top:4px">4만 명 · 10년 부하 시험에서 본 파일 약 100MB (tools/tdb_bench.py)</div></div>
+  </div><div>${chk.map(([st,a,b])=>`<div class="fix"><span><span class="dot" style="background:var(--${st});margin-right:8px"></span><b>${a}</b> <span class="dl">— ${b}</span></span><span></span></div>`).join('')}
+   <div class="row" style="margin-top:10px"><button class="btn sm pri" onclick="doBackup()">지금 백업</button><button class="btn sm" onclick="doCheck()">전체 점검</button></div></div></div></div></div>`}
+async function doBackup(){try{const r=await srv('tdb_backup');STORAGE=await API('tdb_storage');draw();toast(`백업했어요 · ${r.file} (${r.sec}초)`)}catch(e){}}
+async function doCheck(){try{const r=await srv('tdb_check',{full:true});STORAGE=await API('tdb_storage');draw();toast(r.ok?`이상 없어요 (${r.sec}초)`:'문제가 있어요: '+esc(r.msg))}catch(e){}}
+
+boot();
+</script></body></html>

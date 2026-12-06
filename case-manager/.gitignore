@@ -1,0 +1,9 @@
+build/
+dist/
+.tools/
+launcher/payload.zip
+launcher/version.txt
+launcher/*.syso
+__pycache__/
+*.pyc
+.DS_Store
