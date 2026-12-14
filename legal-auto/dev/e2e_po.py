@@ -28,6 +28,7 @@ CDP = 9363
 CONC = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 TEST = "test" in sys.argv
 CUSTOM = "mui" in sys.argv      # 실제 관리 사이트처럼 끌어올리는 드롭다운
+FADE = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("fade=")), 1500 if "fade" in sys.argv else 0)   # 고른 목록이 닫히는 동안 남아 눌림 (양도통지서가 양수도계약서로 저장되던 일 재현)
 
 # ---- 가짜 자료
 people = [("168561", "1234567", "김민수", "A카드 04차", "승인요청", 3030978),
@@ -40,7 +41,7 @@ people = [("168561", "1234567", "김민수", "A카드 04차", "승인요청", 30
           ("168568", "1234574", "윤서준", "A카드 04차", "승인요청", 1100000),    # 중복
           ("168569", "1234574", "윤서준", "A카드 06차", "승인요청", 1100000),    # 중복
           ("168570", "1234575", "장예린", "B카드 11차", "승인요청", 2222222)]
-fx = {"debtors": {}, "cases": {}, "custom": CUSTOM}
+fx = {"debtors": {}, "cases": {}, "custom": CUSTOM, "fade": FADE}
 for lk, dk, nm, info, ap, amt in people:
     files = [f"{nm}_1차 양도통지서.pdf", f"{nm}_2차 양도통지서.pdf", "기타서류.pdf"]
     if lk == "168565":

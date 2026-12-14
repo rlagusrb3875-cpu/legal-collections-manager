@@ -503,7 +503,7 @@ function mk4() {
     : `<div class="fm-pr"><div><label class="lb">인쇄기</label><select class="field" id="mkPr">${PR.printers.length ? PR.printers.map(p => `<option value="${esc(p.name)}" ${p.name === (MK.printer || PR.pick) ? 'selected' : ''}>${esc(p.name)}${p.default ? ' (기본)' : ''}</option>`).join('') : '<option value="">(찾은 인쇄기가 없어요 — 기본 PDF 프로그램으로)</option>'}</select></div>
       <div><label class="lb">부수</label><input class="field" id="mkCp" type="number" min="1" max="20" value="${MK.copies || 1}"></div>
       <button class="btn sm" id="mkPrR" style="align-self:end">새로 읽기</button></div>
-      <div class="small faint" style="margin:4px 0 0 28px">「Microsoft Print to PDF」를 고르면 PDF 파일로 저장돼요. 고른 인쇄기는 다음에도 기억해요.${PR.win ? '' : ' (이 PC는 Windows가 아니라 인쇄기로 바로 보내기는 회사 PC에서 돼요)'}</div>`;
+      <div class="small faint" style="margin:4px 0 0 28px">「Microsoft Print to PDF」를 고르면 PDF 파일로 저장돼요. 고른 인쇄기는 다음에도 기억해요.${PR.win ? '' : ' (이 PC는 Windows가 아니라 인쇄기로 바로 보내기는 Windows PC에서 돼요)'}</div>`;
   const ic = (c, s) => `<span class="ic ${c}">${s}</span>`;
   return `<div class="fm-out"><div style="display:flex;flex-direction:column;gap:14px">
     <div class="card fm-chk"><div class="card-h" style="padding-bottom:12px"><h2>저장 직전 다시 확인했어요</h2><span class="small faint">${esc(P.at)} 기준</span></div>

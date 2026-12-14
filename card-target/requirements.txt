@@ -1,0 +1,6 @@
+openpyxl>=3.1
+pypdfium2>=4
+pillow>=10
+reportlab>=4     # 시험용 가짜 신용정보 PDF를 만들 때
+# 그림(스캔) PDF 읽기: rapidocr + onnxruntime (선택 — 없으면 글자 PDF만 읽음)
+# 앱 창: pywebview (Windows WebView2) — 브라우저 모드 · 시험에는 필요 없음

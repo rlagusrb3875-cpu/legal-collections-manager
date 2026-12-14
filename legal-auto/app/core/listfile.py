@@ -264,7 +264,9 @@ def load(path, cols=None, header_row=None, idx=None):
             continue
         info = get("info")
         co, rd = split_info(info)
+        # raw: 리스트의 모든 칸(머리글 → 값) — 분석 화면에서 담당자·접수유형 등 어떤 칸으로든 나눠 보려고
+        raw = {_cell(h): _cell(r[i]) for i, h in enumerate(head) if _cell(h) and i < len(r)}
         items.append({"lk": lk, "dk": dk, "name": get("name"), "info": info, "co": co, "rd": rd,
-                      "appr": get("appr") if "appr" in idx else None, "amt": _amount(get("amt"))})
+                      "appr": get("appr") if "appr" in idx else None, "amt": _amount(get("amt")), "raw": raw})
     return {"items": items, "missing_cols": missing, "header_row": hdr_i + 1,
             "used": {k: (head[i] if i < len(head) else "") for k, i in idx.items()}}

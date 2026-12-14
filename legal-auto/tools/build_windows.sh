@@ -42,7 +42,7 @@ python312.zip
 import site
 EOF
 
-# 2) 부품 (Windows 64비트용 휠) — 화면(pywebview) · 엑셀 · PDF · 그림 · Windows OCR
+# 2) 부품 (Windows 64비트용 휠) — 화면(pywebview) · 엑셀 · PDF · 그림 · Windows OCR · RapidOCR(ONNX)
 "$PY" -m pip install --quiet --disable-pip-version-check --target "$OUT/lib" \
   --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 \
   --only-binary=:all: --no-deps --cache-dir "$CACHE/pip" \
@@ -51,21 +51,42 @@ EOF
   openpyxl et_xmlfile xlrd pypdfium2 pillow \
   winocr winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization \
   winrt-Windows.Graphics.Imaging winrt-Windows.Storage.Streams winrt-Windows.Foundation \
-  winrt-Windows.Foundation.Collections
+  winrt-Windows.Foundation.Collections \
+  rapidocr==3.10.1 onnxruntime numpy opencv-python-headless shapely pyclipper \
+  omegaconf pyyaml colorlog tqdm six requests urllib3 idna charset_normalizer certifi
 "$PY" -m pip install --quiet --disable-pip-version-check --target "$OUT/lib" --no-deps --cache-dir "$CACHE/pip" proxy_tools
 find "$OUT/lib" -name "__pycache__" -type d -prune -exec rm -rf {} +
 rm -rf "$OUT/lib/bin" "$OUT"/lib/*.dist-info/RECORD
 rm -rf "$OUT/lib/webview/platforms/android" "$OUT/lib/webview/lib/WebBrowserInterop.x86.dll" 2>/dev/null || true
 # sqlite3 는 남김 — 압류추심 검수원장(검수원장.db)에 씀
+# RapidOCR 패키지에 딸린 모델(중국어 등)은 빼고, 쓰는 두 개만 아래 4)에서 넣는다
+rm -rf "$OUT/lib/rapidocr/models"/*.onnx
+
+# 2-1) RapidOCR 모델 2개 (인터넷 없이 돌게 exe 안에 넣음) — 받은 파일은 SHA256 으로 확인
+#   글자 찾기: PP-OCRv6 det small (다국어) · 글자 읽기: PP-OCRv5 한국어 rec mobile
+MODELS="$CACHE/ocr_models"
+mkdir -p "$MODELS"
+RAPID_URL="https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx"
+fetch_model() {  # 이름 경로 sha256
+  local f="$MODELS/$1"
+  if [ ! -f "$f" ] || [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" != "$3" ]; then
+    curl -sSfL -o "$f" "$RAPID_URL/$2"
+  fi
+  [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$3" ] || { echo "모델 확인 실패: $1"; exit 1; }
+}
+fetch_model PP-OCRv6_det_small.onnx PP-OCRv6/det/PP-OCRv6_det_small.onnx 090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f
+fetch_model korean_PP-OCRv5_rec_mobile.onnx PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile.onnx cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b
 
 # 3) 프로그램
-rsync -a --exclude "__pycache__" --exclude ".DS_Store" app/ "$OUT/app/"
+rsync -a --exclude "__pycache__" --exclude ".DS_Store" --exclude "ocr_models" app/ "$OUT/app/"
+mkdir -p "$OUT/app/core/ocr_models" && cp "$MODELS"/*.onnx "$OUT/app/core/ocr_models/"
 cp packaging/app.ico "$OUT/app/app.ico"
 echo "$VER" > "$OUT/app/VERSION"
 
 # 4) 실행 파일: 위 폴더 전체를 exe 안에 넣는다
 "$PY" tools/make_zip.py --contents "$OUT" launcher/payload.zip
 echo "$VER" > launcher/version.txt
+shasum -a 256 launcher/payload.zip | cut -c1-12 > launcher/build.txt   # 내용 지문: 같은 판을 다시 빌드해도 회사 PC 에서 다시 풀게
 IFS=. read -r V1 V2 V3 <<< "$VER"
 (cd launcher && rm -f *.syso && "$GOBIN_DIR/go-winres" simply --arch amd64 --icon ../packaging/icon.png --manifest gui \
    --product-name "법조치 자동화" --file-description "법조치 자동화 (압류추심 검수 + 지급명령 업로드)" --original-filename "법조치자동화.exe" \
@@ -73,6 +94,7 @@ IFS=. read -r V1 V2 V3 <<< "$VER"
 EXE="$DIST/법조치자동화.exe"
 (cd launcher && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-H=windowsgui -s -w" -o "$EXE" .)
 rm -f launcher/payload.zip
+echo dev > launcher/build.txt
 
 # 5) 전달용 zip (exe + 안내문)
 MAIL="$ROOT/build/mail/$ZIPNAME"

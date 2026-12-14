@@ -10,3 +10,4 @@ dev/shots/
 .DS_Store
 dev/bench_pdfs/
 .claude/
+app/core/ocr_models/

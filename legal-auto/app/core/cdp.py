@@ -616,10 +616,15 @@ class Page:
 
         def fn(stage, start=None):
             if stage == "start":
-                tmp = tempfile.mkdtemp(prefix="sc_dl_")
-                b._downloads.clear()
-                b.conn.send("Browser.setDownloadBehavior",
-                            {"behavior": "allowAndName", "downloadPath": tmp, "eventsEnabled": True})
+                DL_LOCK.acquire()
+                try:
+                    tmp = tempfile.mkdtemp(prefix="sc_dl_")
+                    b._downloads.clear()
+                    b.conn.send("Browser.setDownloadBehavior",
+                                {"behavior": "allowAndName", "downloadPath": tmp, "eventsEnabled": True})
+                except BaseException:
+                    DL_LOCK.release()
+                    raise
                 return tmp
             try:
                 if stage == "abort":
@@ -640,7 +645,11 @@ class Page:
                     pass
                 if stage == "abort":
                     shutil.rmtree(start, ignore_errors=True)
+                DL_LOCK.release()
         return _Waiter(fn)
+
+
+DL_LOCK = threading.Lock()   # Browser.setDownloadBehavior 는 브라우저 전체 설정 → 여러 탭이 동시에 받으면 섞임. 한 번에 하나씩
 
 
 class Download:

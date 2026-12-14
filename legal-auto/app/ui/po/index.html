@@ -36,6 +36,7 @@
  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
  <symbol id="i-xls" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8l6 8M15 8l-6 8"/></symbol>
+ <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></symbol>
  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></symbol>
@@ -48,6 +49,7 @@
       <div class="cap">작업</div>
       <a data-pg="work" class="on"><svg class="i"><use href="#i-list"/></svg>오늘 작업 <span class="cnt num" id="navWork"></span></a>
       <a data-pg="hist"><svg class="i"><use href="#i-clock"/></svg>진행 기록</a>
+      <a data-pg="stat"><svg class="i"><use href="#i-chart"/></svg>작업량 분석</a>
       <div class="cap">기준</div>
       <a data-pg="vault"><svg class="i"><use href="#i-box"/></svg>계약서 보관함 <span class="cnt num" id="navVault"></span></a>
       <a data-pg="set"><svg class="i"><use href="#i-gear"/></svg>설정</a>
@@ -128,6 +130,27 @@
       <div class="top"><h1>진행 기록</h1><span class="sub">이번에 프로그램을 켠 뒤의 알림입니다. 결과 엑셀과 실패 캡처는 그날 작업 폴더(_기록)에 있습니다.</span>
         <div class="r"><button class="btn" id="openDay2"><svg class="i"><use href="#i-folder"/></svg>작업 폴더</button></div></div>
       <div class="card"><div class="bd"><div class="msglist" id="hist"></div></div></div>
+    </section>
+
+    <section class="page" id="pg-stat">
+      <div class="top"><h1>작업량 분석</h1><span class="sub" id="stSub"></span>
+        <div class="r"><button class="btn" id="stXls"><svg class="i"><use href="#i-xls"/></svg>지금 표를 엑셀로</button></div></div>
+      <div class="card stbar">
+        <div class="stc"><span class="lab">단위</span><div class="segn" id="stUnit"></div></div>
+        <div class="stc"><span class="lab">기간</span><select class="inp" id="stRange"></select>
+          <span class="stdates" id="stDates" hidden><input type="date" class="inp" id="stFrom"> ~ <input type="date" class="inp" id="stTo"></span></div>
+        <div class="stc"><span class="lab">무엇을</span><div class="segn" id="stMetric"></div></div>
+        <div class="stc"><span class="lab">나눠 보기</span><select class="inp" id="stGroup"></select></div>
+        <div class="stc ststaff" id="stStaff" hidden></div>
+      </div>
+      <div id="stEmpty" class="card" hidden><div class="bd stempty"></div></div>
+      <div id="stBody" style="display:flex;flex-direction:column;gap:16px">
+        <div class="stkpi" id="stKpi"></div>
+        <div class="card"><div class="hd"><h2 id="stChartT"></h2><span class="hint" id="stChartH"></span><div class="r stleg" id="stLeg"></div></div>
+          <div class="bd"><div class="stchart" id="stChart"></div></div></div>
+        <div class="card"><div class="hd"><h2 id="stTableT"></h2><span class="hint">줄을 누르면 위 그래프에서 그 값만 봅니다 · 다시 누르면 전체</span></div>
+          <div class="sttw"><table class="sttab"><thead id="stHead"></thead><tbody id="stRows"></tbody><tfoot id="stFoot"></tfoot></table></div></div>
+      </div>
     </section>
 
     <section class="page" id="pg-vault">

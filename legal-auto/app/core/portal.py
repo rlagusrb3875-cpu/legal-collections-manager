@@ -113,7 +113,7 @@ const tables = box ? [...box.querySelectorAll('table')] : [];
 const rows = [];
 for (const tb of tables) for (const tr of tb.querySelectorAll('tr')) {
   const sel = tr.querySelector('select');
-  const trig = sel ? null : [...tr.querySelectorAll(TRIG)].filter(e => vis(e) && isTrig(e) && !e.matches('button,a,input[type=checkbox]')).pop();
+  const trig = sel ? null : trigsIn(tr).pop();   // 글자가 보이는 드롭다운 칸 (아이콘·숨은 칸 말고)
   const tds = [...tr.querySelectorAll('td')];
   let nameTd = tds.find(td => /\.[A-Za-z0-9]{2,4}$/.test(T(td)));
   if (!sel && !trig && !nameTd) continue;
@@ -166,7 +166,19 @@ return el ? center(el) : null;""")
 JS_OPT = _js(r"""
 const want = N(args.text), trig = document.querySelector('[data-po="'+args.trig+'"]');
 const inTrig = e => trig && (trig === e || trig.contains(e));
-const lists = [...document.querySelectorAll('[role=listbox],[role=menu],[role=presentation] ul,[class*=Popover] ul,[class*=Menu-list],[class*=menu],[class*=options],[class*=dropdown] ul')].filter(vis);
+const fading = l => { for (let e = l, i = 0; e && i < 6; e = e.parentElement, i++) {   // 닫히는 중인 목록(흐려짐·숨김·닫힘 표시)
+  const cs = getComputedStyle(e); if (+cs.opacity < 0.5 || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || e.getAttribute('aria-hidden') === 'true') return true; } return false; };
+const all = [...document.querySelectorAll('[role=listbox],[role=menu],[role=presentation] ul,[class*=Popover] ul,[class*=Menu-list],[class*=menu],[class*=options],[class*=dropdown] ul')].filter(vis);
+const lists = all.filter(l => !fading(l));
+// 여러 목록이 떠 있으면 이 칸의 목록을 먼저: aria-controls 로 이어진 것 → 칸에 가장 가까운 것 → 가장 나중에 뜬 것
+// (앞 줄에서 고른 목록이 닫히는 동안 남아 있다가 거기서 눌려, 통지서가 「양수도계약서」로 저장되던 일 — 2026-12-08)
+const ctl = trig && (trig.getAttribute('aria-controls') || trig.getAttribute('aria-owns'));
+const own = ctl && document.getElementById(ctl);
+const tb = trig ? trig.getBoundingClientRect() : null;
+const dist = l => { if (!tb) return 0; const r = l.getBoundingClientRect(), cx = tb.left + tb.width / 2, cy = tb.top + tb.height / 2;
+  return Math.max(r.left - cx, 0, cx - r.right) + Math.max(r.top - cy, 0, cy - r.bottom); };
+const order = new Map(lists.map((l, i) => [l, i]));
+lists.sort((a, b) => ((own && own.contains(b)) ? 1 : 0) - ((own && own.contains(a)) ? 1 : 0) || dist(a) - dist(b) || order.get(b) - order.get(a));
 let el = null;
 for (const l of lists) {
   const hit = [...l.querySelectorAll('*')].filter(e => vis(e) && N(T(e)) === want && ![...e.children].some(c => N(T(c)) === want) && !inTrig(e));
@@ -175,12 +187,17 @@ for (const l of lists) {
 if (!el) {   // 목록 상자를 못 알아본 경우: 열기 전에는 없던 같은 글자
   const fresh = [...document.querySelectorAll('body *')].filter(e => vis(e) && !e.hasAttribute('data-po-pre') && N(T(e)) === want
     && ![...e.children].some(c => N(T(c)) === want) && !inTrig(e) && e.tagName !== 'OPTION');
-  el = fresh.length ? (up(fresh[0], e => e.matches('[role=option],[role=menuitem],li'), 3) || fresh[0]) : null;
+  const near = fresh.filter(e => !fading(e)).sort((a, b) => dist(a) - dist(b));
+  el = near.length ? (up(near[0], e => e.matches('[role=option],[role=menuitem],li'), 3) || near[0]) : null;
 }
 const seen = [...new Set(lists.flatMap(l => [...l.querySelectorAll('[role=option],[role=menuitem],li')].filter(vis).map(e => T(e))))].slice(0, 30);
 if (!el) return {found: false, open: lists.length > 0, seen};
 mark(el, 'opt');
 return {found: true, open: lists.length > 0, seen};""")
+
+# 지금 떠 있는 끌어올림 목록 수 (앞 칸 목록이 다 닫힌 뒤에 다음 칸을 열려고)
+JS_OPENLISTS = _js(r"""
+return [...document.querySelectorAll('[role=listbox],[role=menu],[class*=Popover-root],[class*=MuiPopover]')].filter(vis).length;""")
 
 JS_TRIGVAL = _js("""
 const el = document.querySelector('[data-po="'+args.trig+'"]');
@@ -435,8 +452,19 @@ class Worker:
         self.key("Escape")
         return False
 
+    def lists_closed(self, frame, timeout=2.0):
+        """앞에서 고른 목록이 아직 닫히는 중이면 다 닫힐 때까지 기다림 (오래 남으면 Esc 한 번)"""
+        n = lambda: frame.evaluate(JS_OPENLISTS, None) or 0
+        try:
+            if n() and not until(lambda: n() == 0, timeout, 0.1):
+                self.key("Escape")
+                until(lambda: n() == 0, 1.0, 0.1)
+        except Exception:
+            pass
+
     def pick(self, frame, trig, text, what):
         """끌어올리는 드롭다운(trig 표시)을 열고 text 항목을 고른 뒤, 칸에 그 글자가 보이는지 확인"""
+        self.lists_closed(frame)
         frame.evaluate(JS_PREMARK, text)
         seen = []
         for attempt in range(3):
@@ -559,7 +587,7 @@ class Worker:
             raise StepError("계산서 창에서 「파일명」 칸·저장 버튼을 찾지 못함", "fail")
         pfr, _ = each_frame(where, JS_PFORM, None, lambda x: x and x.get("ok"))
         time.sleep(0.8)  # 계산서 그림이 다 그려지게
-        msg = ""   # 금액은 맞춰 보지 않음 (사용자 결정 12-03) — 생성된 계산서를 그대로 저장
+        msg = ""   # 금액은 맞춰 보지 않음 (현업 결정) — 생성된 계산서를 그대로 저장
         v = pfr.evaluate(JS_FILL, up_name)
         if norm(v) != norm(up_name):
             raise StepError("파일명 칸에 글자를 넣지 못함", "fail")
@@ -623,7 +651,30 @@ class Worker:
             raise StepError(f"파일을 넣었지만 목록에 {', '.join(names)} 가 보이지 않음", "fail")
         return f"파일추가 → {', '.join(names)} ({how})"
 
+    def gub_wrong(self, pairs):
+        """파일 목록을 다시 읽어 파일구분이 원하는 값과 다른 줄 → [(파일, 원함, 지금)]"""
+        rows = self.files_now()
+        bad = []
+        for name, gub in pairs:
+            f = next((f for f in rows if norm(stem(f["name"])) == norm(stem(name))), None)
+            if f is None or norm(f.get("gub")) != norm(gub):
+                bad.append((name, gub, "줄 없음" if f is None else (f.get("gub") or "빈칸")))
+        return bad
+
     def set_gub(self, row, pairs):
+        """줄마다 파일구분을 고른 뒤, 모든 줄을 다시 읽어 다른 줄이 바뀌지 않았는지 확인 (바뀌었으면 한 번 다시 고름)"""
+        out = self._set_gub(row, pairs)
+        bad = self.gub_wrong(pairs)
+        if bad:
+            self._set_gub(row, [(n, g) for n, g, _ in bad])
+            bad = self.gub_wrong(pairs)
+        if bad:
+            self.dump(row, "파일구분_확인")
+            raise StepError("파일구분을 고른 뒤 다시 보니 " + ", ".join(f"「{stem(n)}」이 「{cur}」(원함: {g})" for n, g, cur in bad)
+                            + " — [저장] 안 함", "chk")
+        return out + " (전체 줄 다시 확인)"
+
+    def _set_gub(self, row, pairs):
         out = []
         for name, gub in pairs:
             fr, r = each_frame(self.page, JS_GUB, {"name": stem(name), "gub": gub}, lambda x: x and x.get("matched"))
@@ -663,13 +714,89 @@ class Worker:
             raise StepError(f"[저장] 후 알림: {said}", "fail")
         return said
 
-    def verify(self, row, names):
+    def verify(self, row, names, gubs=None):
+        """[저장] 뒤 화면을 다시 열어 → 없는 파일, (gubs 가 있으면) 파일구분이 다른 파일 「이름(지금→원함)」"""
         rows = self.open_legal(row)
         missing = [n for n in names if not any(norm(stem(f["name"])) == norm(stem(n)) for f in rows)]
+        for n, g in (gubs or {}).items():
+            f = next((f for f in rows if norm(stem(f["name"])) == norm(stem(n))), None)
+            if f is not None and f.get("gub") and norm(f["gub"]) != norm(g):
+                missing.append(f"{stem(n)} 파일구분({f['gub']}→{g} 이어야 함)")
         return missing
 
 
 # ------------------------------------------------------------------ 브라우저
+# ------------------------------------------------------------------ 채권 고르면 그 채권 주소 열고 로그인 단추 누르기
+# 아이디·비밀번호는 브라우저에 저장된 것을 쓴다 (프로그램은 값을 읽지도 넣지도 않음).
+# 크롬은 저장된 비밀번호를 사람 손길(진짜 마우스 누름)이 있어야 페이지에 넘겨 주므로 아이디 칸을 한 번 누르고 로그인 단추를 누른다.
+JS_LOGIN = _js(r"""
+const pw = [...document.querySelectorAll('input[type=password]')].filter(vis)[0];
+if (!pw) return {login: false};
+const box = pw.closest('form') || up(pw, e => e.querySelectorAll('input').length >= 2 && clickables(e).length > 0, 10) || document.body;
+const ids = [...box.querySelectorAll('input')].filter(e => vis(e) && !/^(password|hidden|checkbox|radio|submit|button|image)$/i.test(e.type || 'text'));
+mark(ids[0] || pw, 'lid');
+const W = ['로그인', 'login', 'signin', 'log in', 'sign in'];
+const txt = e => btnText(e).toLowerCase();
+let btn = clickables(box).find(e => W.includes(txt(e)))
+       || clickables(box).find(e => /로그인|log\s*in|sign\s*in/i.test(T(e) + ' ' + (e.id || '') + ' ' + (e.getAttribute('value') || '')) && !/유지|저장|찾기|기억|간편|인증서/.test(T(e)))
+       || box.querySelector('button[type=submit],input[type=submit],input[type=image]')
+       || clickables(document).find(e => W.includes(txt(e)));
+mark(btn, 'lbtn');
+return {login: true, btn: !!btn, label: btn ? (T(btn) || btn.getAttribute('value') || '').slice(0, 20) : ''};""")
+
+
+def _press(page, frame, mark):
+    pos = frame.evaluate(JS_POS, mark, timeout=10)
+    if not pos:
+        return False
+    ox, oy = frame.offset() if hasattr(frame, "offset") else (0.0, 0.0)
+    x, y = float(pos["x"]) + ox, float(pos["y"]) + oy
+    for t, b in (("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)):
+        ev = {"type": t, "x": x, "y": y}
+        if t != "mouseMoved":
+            ev.update(button="left", buttons=b, clickCount=1)
+        page.send("Input.dispatchMouseEvent", ev)
+    return True
+
+
+def auto_login(page, wait=10):
+    """로그인 화면이면 아이디 칸을 누른 뒤 로그인 단추를 누른다 (없으면 비밀번호 칸에서 Enter).
+    → ("already"|"done"|"still"|"nobutton", 설명)"""
+    hit = None
+    for fr in page.frames:
+        try:
+            r = fr.evaluate(JS_LOGIN, None, timeout=10) or {}
+        except Exception:
+            continue
+        if r.get("login"):
+            hit = (fr, r)
+            break
+    if not hit:
+        return "already", "이미 로그인돼 있음"
+    fr, r = hit
+    _press(page, fr, "lid")
+    time.sleep(0.6)   # 저장된 아이디·비밀번호가 칸에 들어갈 틈
+    if r.get("btn"):
+        _press(page, fr, "lbtn")
+    else:
+        for t in ("rawKeyDown", "keyUp"):
+            page.send("Input.dispatchKeyEvent", {"type": t, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13})
+    if until(lambda: not is_login(page), wait, 0.5):
+        return "done", f"로그인 단추({r.get('label') or 'Enter'})를 눌러 로그인됨"
+    if not r.get("btn"):
+        return "nobutton", "로그인 단추를 찾지 못함 — 작업용 브라우저에서 직접 로그인해 주세요"
+    return "still", "로그인 단추를 눌렀지만 아직 로그인 화면 — 브라우저에 아이디·비밀번호가 저장돼 있는지 확인하세요"
+
+
+def book_home(book):
+    """채권의 처음 주소: 채권에 「login」이 있으면 그것, 없으면 법조치 주소의 앞부분 (https://crm1101.example.com/)"""
+    from urllib.parse import urlsplit
+    if (book.get("login") or "").strip():
+        return book["login"].strip()
+    u = urlsplit((book.get("tpl") or "").replace("{", "").replace("}", ""))
+    return f"{u.scheme}://{u.netloc}/" if u.scheme and u.netloc else ""
+
+
 def browser_ready(port):
     import urllib.request
     try:

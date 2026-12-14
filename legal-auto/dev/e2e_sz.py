@@ -75,6 +75,36 @@ try:
     print('   결과', json.dumps(res, ensure_ascii=False))
     chk('두 건 모두 검수됨 (오류 아님)', set(res) == {'1001', '1002'} and all(s and s != '오류' for s, _, _ in res.values()))
     chk('결과에 만든 주소·채무자키', res['1001'][1].endswith('ck=5512031') and res['1002'][2] == '5512009')
+    # 4) 관할 세무서: 초본 최종주소(대구 수성구) 기준 — 서대구세무서는 불일치, 수성세무서는 일치
+    wb = openpyxl.Workbook(); ws = wb.active; ws.append(['법조치키', 'URL'])
+    for k in ('1005', '1010'): ws.append([k, f'http://127.0.0.1:{PORT}/case?key={k}'])
+    tx = TMP / 'tax.xlsx'; wb.save(tx)
+    br.load_list(str(tx)); br.start('list')
+    t0 = time.time()
+    while br.run['running'] and time.time() - t0 < 240: time.sleep(0.5)
+    tax = {r['key']: [x for x in r.get('rows', []) if x['항목'] == '관할세무서'] for r in br.results if r['key'] in ('1005', '1010')}
+    print('   관할세무서', json.dumps(tax, ensure_ascii=False))
+    t5, t10 = (tax.get('1005') or [{}])[0], (tax.get('1010') or [{}])[0]
+    chk('서대구세무서 → 불일치 (초본 최종주소 기준)', t5.get('결과') == E.NG and '수성세무서' in (t5.get('비고') or '') and t5.get('비교문서') == '초본 최종주소', t5)
+    chk('수성세무서 → 일치', t10.get('결과') == E.OK and t10.get('문서값') == '수성세무서', t10)
+    # 5) 일부금·안분 (1001 은 앞에서 정상이라 검수원장이 건너뜀 → 1009): 1009 전액 청구·안분 맞음 / 1002 차이 102만원인데 전액 청구 / 1007 일부금 청구 / 1012 안분 1원 모자람
+    wb = openpyxl.Workbook(); ws = wb.active; ws.append(['법조치키', 'URL'])
+    for k in ('1009', '1002', '1007', '1012'): ws.append([k, f'http://127.0.0.1:{PORT}/case?key={k}'])
+    pa = TMP / 'partial.xlsx'; wb.save(pa)
+    br.load_list(str(pa)); br.start('list')
+    t0 = time.time()
+    while br.run['running'] and time.time() - t0 < 240: time.sleep(0.5)
+    want = ('일부금 판정', '안분금액 합계', '총청구금액', '청구내용 합계', '청구내용 일부금')
+    got = {r['key']: {x['항목']: (x['결과'], x.get('비고')) for x in r.get('rows', []) if x['항목'] in want} for r in br.results}
+    print('   일부금·안분', json.dumps(got, ensure_ascii=False))
+    g1, g2, g7, g12 = (got.get(k, {}) for k in ('1009', '1002', '1007', '1012'))
+    chk('1009 전액 청구 · 안분 합계 일치 (제3채무자 3곳)', g1.get('일부금 판정', [''])[0] == E.OK and g1.get('안분금액 합계', [''])[0] == E.OK, g1)
+    chk('1002 차이 102만원 전액 청구 → 일부금 판정 불일치', g2.get('일부금 판정', [''])[0] == E.NG, g2)
+    chk('1007 일부금 청구 → 총청구금액·합계·일부금 모두 일치',
+        all(g7.get(k, [''])[0] == E.OK for k in ('일부금 판정', '총청구금액', '청구내용 합계', '청구내용 일부금', '안분금액 합계')), g7)
+    chk('1012 안분 1원 모자람 → 불일치', g12.get('안분금액 합계', [''])[0] == E.NG and '-1원' in (g12.get('안분금액 합계', ['', ''])[1] or ''), g12)
+    v7 = next(br._view(r) for r in br.results if r['key'] == '1007')
+    chk('화면용: 1007 일부금 칩 (part)', v7['partial']['part'] and v7['partial']['diff'] is not None, v7['partial'])
 finally:
     srv.terminate(); ch.terminate()
 print('\n전체:', '통과' if ok else '실패')

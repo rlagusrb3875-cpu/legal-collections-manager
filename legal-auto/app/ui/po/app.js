@@ -112,6 +112,7 @@ function go(pg) {
   $('.main').scrollTop = 0;
   if (pg === 'set') renderSet();
   if (pg === 'vault') loadVault();
+  if (pg === 'stat') loadStats();
 }
 
 /* ---------------------------------------------------------------- 그리기 */
@@ -655,6 +656,182 @@ $('#pathVault button').onclick = async () => {
   const d = await act('vault_add', {paths: ps}); if (d) { toast(`계약서 ${d.added.length}개를 넣었습니다`); loadVault(); }
 };
 
+/* ---------------------------------------------------------------- 작업량 분석 (작업 원장 → 일·주·월 · 칸별) */
+const SG = {done: '저장 끝', rev: '수기검수', dup: '이미 올라감', fail: '실패', skip: '실패', fix: '확인필요', hold: '확인필요', out: '제외', na: '제외'};
+const SG_ORDER = ['저장 끝', '수기검수', '이미 올라감', '확인필요', '실패', '제외'];
+const ST_UNIT = [['day', '일'], ['week', '주'], ['month', '월']];
+const ST_RANGE = {day: [[14, '최근 14일'], [31, '최근 31일'], [90, '최근 90일']], week: [[8, '최근 8주'], [13, '최근 13주'], [26, '최근 26주']],
+  month: [[6, '최근 6개월'], [12, '최근 12개월'], [24, '최근 24개월']]};
+const ST_METRIC = [['done', '처리 건수', '건', '저장까지 끝난 건 (저장 끝 · 수기검수 · 이미 올라감)'], ['all', '전체 건수', '건', '리스트에서 다룬 모든 건 (제외 포함)'],
+  ['bad', '실패·확인필요', '건', '사람이 다시 봐야 했던 건'], ['docs', '올린 서류', '개', '관리 사이트에 올린 서류 수'],
+  ['amt', '청구금액', '원', '처리한 건의 청구금액 합'], ['sec', '걸린 시간', '시간', '프로그램이 건마다 쓴 시간 합']];
+const ST_FIX = [['', '결과별'], ['staff', '담당자'], ['co', '채권사 (매입정보)'], ['info', '매입정보 (차수까지)'], ['book', '채권'], ['appr', '결재상태'], ['who', '작업한 PC 사용자']];
+const ST_COL = ['#1f3a8a', '#365abd', '#5f82d8', '#8fa9e6', '#bccdf2', '#7d8597', '#a9afbd', '#d3d7df'];
+let STD = null, stUnit = 'week', stRange = '13', stMetric = 'done', stGroup = '', stPick = null;
+const pad2 = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const dOf = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+function bucketOf(day, unit) {
+  if (unit === 'day') return day;
+  if (unit === 'month') return day.slice(0, 7);
+  const d = dOf(day); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d);   // 그 주 월요일
+}
+const bStart = (k, unit) => unit === 'month' ? k + '-01' : k;   // 단위 묶음 → 그 첫날
+function bucketsBetween(from, to, unit) {
+  const out = []; let d = dOf(bStart(bucketOf(from, unit), unit)); const end = bucketOf(to, unit);
+  for (let i = 0; i < 1200; i++) {
+    const k = bucketOf(ymd(d), unit); if (k > end) break; if (!out.includes(k)) out.push(k);
+    if (unit === 'day') d.setDate(d.getDate() + 1); else if (unit === 'week') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1, 1);
+  }
+  return out;
+}
+function bLabel(k, unit, long) {
+  if (unit === 'month') { const [y, m] = k.split('-'); return long ? `${y}년 ${+m}월` : `${y.slice(2)}.${m}`; }
+  const d = dOf(k), md = `${d.getMonth() + 1}/${d.getDate()}`;
+  if (unit === 'week') { const e = new Date(d); e.setDate(e.getDate() + 6); return long ? `${md}~${e.getMonth() + 1}/${e.getDate()} 주` : `${md}주`; }
+  return long ? `${md} (${'일월화수목금토'[d.getDay()]})` : md;
+}
+function valOf(r, m) {
+  const done = STD.done.includes(r.st);
+  return m === 'done' ? +done : m === 'all' ? 1 : m === 'bad' ? +['fail', 'skip', 'fix', 'hold'].includes(r.st)
+    : m === 'docs' ? (r.docs || 0) : m === 'amt' ? (done ? r.amt || 0 : 0) : m === 'sec' ? (r.sec || 0) / 3600 : 0;
+}
+// 담당자 칸: 사람이 고른 칸(설정 staff_col) → 「담당자」 → 「계좌담당자」 등 「담당」이 든 칸. 리스트마다 칸 이름이 달라도 건마다 있는 칸을 씀
+function staffCands() {
+  const all = (STD && STD.all_cols) || [], auto = all.filter(c => /담당/.test(c)).sort((a, b) => (a === '담당자' ? -1 : b === '담당자' ? 1 : a.length - b.length));
+  return [...new Set([...(CFG && CFG.staff_col ? [CFG.staff_col] : []), ...auto])];
+}
+function staffOf(r) {
+  const raw = r.raw || {};
+  if (!Object.keys(raw).length) return '(예전 기록 — 리스트 칸 없음)';
+  for (const c of staffCands()) if (raw[c]) return String(raw[c]);
+  return '(빈 칸)';
+}
+function renderStaffPick() {
+  const box = $('#stStaff'), all = (STD && STD.all_cols) || [], cs = staffCands(), used = cs.find(c => all.includes(c));
+  box.hidden = stGroup !== 'staff';
+  if (box.hidden) return;
+  const how = CFG.staff_col && CFG.staff_col === used ? '직접 고름' : '자동으로 찾음';
+  box.innerHTML = (used ? `<span class="why">담당자 칸: <b>「${esc(used)}」</b> (${how})</span>` : `<span class="why bad">리스트에서 담당자 칸을 찾지 못했습니다 — 어느 칸인지 골라 주세요</span>`)
+    + `<select class="inp" id="stStaffSel"><option value="">${used ? '자동 (「담당」이 든 칸)' : '칸 고르기…'}</option>${all.map(c => `<option value="${esc(c)}"${CFG.staff_col === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+  $('#stStaffSel').onchange = async e => { if (await saveCfg({staff_col: e.target.value})) { toast(e.target.value ? `담당자 칸을 「${e.target.value}」로 정했습니다` : '담당자 칸을 자동으로 찾습니다'); renderStats(); } };
+}
+function groupOf(r, g) {
+  if (!g) return SG[r.st] || '기타';
+  if (g === 'staff') return staffOf(r);
+  if (g === 'co') return r.co || r.info || '(빈 칸)';
+  if (['info', 'book', 'appr', 'who'].includes(g)) return r[g] || '(빈 칸)';
+  const v = (r.raw || {})[g.slice(4)]; return v === undefined || v === '' ? '(빈 칸)' : String(v);
+}
+const fmtV = (v, m) => m === 'amt' ? (v >= 1e8 ? (v / 1e8).toFixed(1).replace(/\.0$/, '') + '억' : v >= 1e4 ? Math.round(v / 1e4).toLocaleString() + '만' : Math.round(v).toLocaleString())
+  : m === 'sec' ? (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString()) : Math.round(v).toLocaleString();
+const pct = (a, b) => !b ? (a ? '새로' : '—') : `${a >= b ? '+' : ''}${Math.round((a - b) / b * 100)}%`;
+const dCls = (a, b) => a > b ? 'up' : a < b ? 'down' : '';
+async function loadStats() {
+  try { STD = await call('stats_data', {}); } catch (e) { toast(e.message, false, true); return; }
+  renderStats();
+}
+function stRangeDays() {
+  const to = new Date(); let from;
+  if (stRange === 'all') from = STD.first ? dOf(STD.first) : to;
+  else if (stRange === 'custom') return [$('#stFrom').value || ymd(to), $('#stTo').value || ymd(to)];
+  else { from = new Date(to); const n = +stRange;
+    if (stUnit === 'day') from.setDate(from.getDate() - n + 1); else if (stUnit === 'week') from.setDate(from.getDate() - 7 * (n - 1)); else from.setMonth(from.getMonth() - n + 1, 1); }
+  return [bStart(bucketOf(ymd(from), stUnit), stUnit), ymd(to)];   // 첫 주·첫 달은 그 첫날부터 (중간부터 세면 작게 보임)
+}
+function niceMax(v) { const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e; return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(x => f <= x) || 10) * e; }
+function renderStats() {
+  if (!STD) return;
+  // 조작 줄
+  $('#stUnit').innerHTML = ST_UNIT.map(([k, t]) => `<button data-k="${k}" class="${stUnit === k ? 'on' : ''}">${t}</button>`).join('');
+  $('#stMetric').innerHTML = ST_METRIC.map(([k, t, , h]) => `<button data-k="${k}" class="${stMetric === k ? 'on' : ''}" title="${esc(h)}">${t}</button>`).join('');
+  const rg = ST_RANGE[stUnit];
+  if (!['all', 'custom'].includes(stRange) && !rg.some(x => String(x[0]) === stRange)) stRange = String(rg[1][0]);
+  $('#stRange').innerHTML = rg.map(([n, t]) => `<option value="${n}">${t}</option>`).join('') + '<option value="all">처음부터 전부</option><option value="custom">날짜 직접</option>';
+  $('#stRange').value = stRange; $('#stDates').hidden = stRange !== 'custom';
+  const gs = [...ST_FIX, ...STD.cols.filter(c => !['매입정보', '결재상태', '청구금액'].includes(c)).map(c => ['raw:' + c, c + ' (리스트 칸)'])];
+  if (!gs.some(g => g[0] === stGroup)) stGroup = '';
+  $('#stGroup').innerHTML = gs.map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join(''); $('#stGroup').value = stGroup;
+  renderStaffPick();
+  $$('#stUnit button').forEach(b => b.onclick = () => { stUnit = b.dataset.k; stPick = null; renderStats(); });
+  $$('#stMetric button').forEach(b => b.onclick = () => { stMetric = b.dataset.k; renderStats(); });
+  const all = STD.rows;
+  $('#stSub').textContent = all.length ? `작업 원장 ${all.length.toLocaleString()}줄 · ${STD.first} ~ ${STD.last} · 리스트를 돌릴 때마다 쌓입니다` : '';
+  $('#stEmpty').hidden = !!all.length; $('#stBody').style.display = all.length ? 'flex' : 'none';
+  if (!all.length) { $('#stEmpty .bd').innerHTML = '<b>아직 쌓인 기록이 없습니다</b><span class="why">지급명령을 한 번 돌리면 그날부터 건마다 쌓입니다. 지난 작업 폴더에 결과 엑셀이 있으면 처음 켤 때 그것으로 채웁니다.</span>'; return; }
+  const [from, to] = stRangeDays();
+  if (stRange === 'custom') { $('#stFrom').value = from; $('#stTo').value = to; }
+  const rows = all.filter(r => r.day >= from && r.day <= to);
+  const bks = bucketsBetween(from, to, stUnit), M = ST_METRIC.find(x => x[0] === stMetric), unitW = {day: '일', week: '주', month: '달'}[stUnit];
+  // 모으기: 무리 × 기간
+  const tab = new Map(), tot = Object.fromEntries(bks.map(b => [b, 0]));
+  rows.forEach(r => {
+    const v = valOf(r, stMetric); if (!v && stMetric !== 'all') return;
+    const g = groupOf(r, stGroup), b = bucketOf(r.day, stUnit);
+    if (!tab.has(g)) tab.set(g, Object.fromEntries(bks.map(x => [x, 0])));
+    if (b in tot) { tab.get(g)[b] += v; tot[b] += v; }
+  });
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  let groups = [...tab.keys()].sort((a, b) => !stGroup ? SG_ORDER.indexOf(a) - SG_ORDER.indexOf(b) : sum(tab.get(b)) - sum(tab.get(a)));
+  const shown = groups.length > 7 ? groups.slice(0, 7) : groups, rest = groups.slice(shown.length);
+  const series = shown.map((g, i) => ({g, v: tab.get(g), c: ST_COL[i]}));
+  if (rest.length) { const v = Object.fromEntries(bks.map(b => [b, rest.reduce((a, g) => a + tab.get(g)[b], 0)])); series.push({g: `그 밖 ${rest.length}가지`, v, c: ST_COL[7], rest}); }
+  // 숫자 카드: 이번 단위 vs 직전 · 기간 합계 · 평균 · 가장 많았던 단위
+  const cur = bks[bks.length - 1], prev = bks[bks.length - 2], T = sum(tot), work = bks.filter(b => tot[b] > 0);
+  const best = bks.reduce((a, b) => tot[b] > (tot[a] || 0) ? b : a, bks[0]);
+  // 이번 주·달이 아직 안 끝났으면 직전 주·달의 「같은 날까지」와 견줌 (한 달 전체와 견주면 늘 줄어 보임)
+  const today = ymd(new Date()), open = cur === bucketOf(today, stUnit) && stUnit !== 'day';
+  let prevSame = null;
+  if (open && prev) {
+    const off = (dOf(today) - dOf(bStart(cur, stUnit))) / 864e5, p0 = dOf(bStart(prev, stUnit));
+    prevSame = rows.filter(r => bucketOf(r.day, stUnit) === prev && (dOf(r.day) - p0) / 864e5 <= off).reduce((a, r) => a + valOf(r, stMetric), 0);
+  }
+  const curLab = stUnit === 'day' ? '오늘' : stUnit === 'week' ? '이번 주' : '이번 달', prevLab = stUnit === 'day' ? '어제' : stUnit === 'week' ? '지난주' : '지난달';
+  $('#stKpi').innerHTML = [
+    [curLab + ` (${bLabel(cur, stUnit, true)})`, fmtV(tot[cur], stMetric) + ' ' + M[2], !prev ? '' : prevSame !== null ? `${prevLab} 같은 날까지 ${fmtV(prevSame, stMetric)} → <b class="${dCls(tot[cur], prevSame)}">${pct(tot[cur], prevSame)}</b> · ${prevLab} 전체 ${fmtV(tot[prev], stMetric)}`
+      : `${prevLab} ${fmtV(tot[prev], stMetric)} → <b class="${dCls(tot[cur], tot[prev])}">${pct(tot[cur], tot[prev])}</b>`],
+    ['기간 합계', fmtV(T, stMetric) + ' ' + M[2], `${bLabel(bks[0], stUnit, true)} ~ ${bLabel(cur, stUnit, true)} · ${bks.length}${unitW === '달' ? '개월' : unitW}`],
+    [`${unitW === '달' ? '한 달' : unitW === '주' ? '한 주' : '하루'} 평균`, fmtV(work.length ? T / work.length : 0, stMetric) + ' ' + M[2], `작업한 ${unitW === '달' ? '달' : unitW} ${work.length}개 기준 (안 한 ${unitW} 빼고)`],
+    [`가장 많았던 ${unitW}`, fmtV(tot[best] || 0, stMetric) + ' ' + M[2], best ? bLabel(best, stUnit, true) : '—'],
+  ].map(([t, v, s]) => `<div class="card kp"><span class="lab">${t}</span><b class="num">${v}</b><span class="why">${s}</span></div>`).join('');
+  // 그래프 (쌓은 막대) — 줄을 고르면 그 값만
+  const vis = stPick ? series.filter(s => s.g === stPick) : series;
+  const colT = Object.fromEntries(bks.map(b => [b, vis.reduce((a, s) => a + s.v[b], 0)]));
+  const mx = niceMax(Math.max(1, ...Object.values(colT)) * 1.08), W = Math.max(640, ($('#stChart').clientWidth || 0) - 4, bks.length * 34), H = 230, P = {l: 52, r: 10, t: 14, b: 30};
+  const bw = (W - P.l - P.r) / bks.length, step = Math.ceil(bks.length / Math.floor((W - P.l) / 64));
+  const ticks = [0, .25, .5, .75, 1].map(f => mx * f);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">` +
+    ticks.map(t => { const y = P.t + (H - P.t - P.b) * (1 - t / mx); return `<line x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}" class="gl"/><text x="${P.l - 6}" y="${y + 4}" class="ax" text-anchor="end">${fmtV(t, stMetric)}</text>`; }).join('');
+  bks.forEach((b, i) => {
+    let y = H - P.b; const x = P.l + i * bw + bw * .14, w = bw * .72;
+    vis.forEach(s => { const h = (H - P.t - P.b) * s.v[b] / mx; if (h > 0) { y -= h; svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${s.c}"><title>${esc(bLabel(b, stUnit, true))} · ${esc(s.g)} ${fmtV(s.v[b], stMetric)}${M[2]}</title></rect>`; } });
+    if (colT[b] > 0 && bw > 26) svg += `<text x="${x + w / 2}" y="${y - 4}" class="vl" text-anchor="middle">${fmtV(colT[b], stMetric)}</text>`;
+    if (i % step === 0 || i === bks.length - 1) svg += `<text x="${x + w / 2}" y="${H - 10}" class="ax" text-anchor="middle">${esc(bLabel(b, stUnit))}</text>`;
+  });
+  $('#stChart').innerHTML = svg + '</svg>';
+  $('#stChartT').textContent = `${unitW === '달' ? '월' : unitW}별 ${M[1]}`;
+  $('#stChartH').textContent = (stPick ? `「${stPick}」만 보는 중` : M[3]);
+  $('#stLeg').innerHTML = series.map(s => `<span class="${stPick && stPick !== s.g ? 'off' : ''}" data-g="${esc(s.g)}"><i style="background:${s.c}"></i>${esc(s.g)}</span>`).join('');
+  $$('#stLeg span').forEach(e => e.onclick = () => { stPick = stPick === e.dataset.g ? null : e.dataset.g; renderStats(); });
+  // 표: 무리 × 기간 (최근이 오른쪽) + 합계 · 비중 · 직전 대비
+  const gName = (gs.find(g => g[0] === stGroup) || ['', '결과별'])[1];
+  $('#stTableT').textContent = `${gName.replace(/ \(.*\)$/, '')} × ${unitW === '달' ? '월' : unitW} — ${M[1]} (${M[2]})`;
+  $('#stHead').innerHTML = `<tr><th class="g">${esc(gName.replace(/ \(.*\)$/, ''))}</th>${bks.map(b => `<th class="num">${esc(bLabel(b, stUnit))}</th>`).join('')}<th class="num s">합계</th><th class="num s">비중</th><th class="num s">${prev ? esc(bLabel(prev, stUnit)) + '→' + esc(bLabel(cur, stUnit)) + (open ? ' (진행 중)' : '') : '직전 대비'}</th></tr>`;
+  const line = (name, v, c, cls) => { const s = sum(v); return `<tr class="${cls || ''}${stPick === name ? ' on' : ''}" data-g="${esc(name)}"><td class="g">${c ? `<i class="dot" style="background:${c}"></i>` : ''}${esc(name)}</td>${bks.map(b => `<td class="num${v[b] ? '' : ' z'}">${v[b] ? fmtV(v[b], stMetric) : '·'}</td>`).join('')}<td class="num s"><b>${fmtV(s, stMetric)}</b></td><td class="num s">${T ? Math.round(s / T * 100) : 0}%</td><td class="num s ${prev ? dCls(v[cur], v[prev]) : ''}">${prev ? pct(v[cur], v[prev]) : '—'}</td></tr>`; };
+  $('#stRows').innerHTML = groups.map(g => { const s = series.find(x => x.g === g); return line(g, tab.get(g), s ? s.c : ST_COL[7], s ? '' : 'rest'); }).join('');
+  $('#stFoot').innerHTML = line('합계', tot, '', 'tot');
+  $$('#stRows tr').forEach(tr => tr.onclick = () => { const g = tr.dataset.g, s = series.find(x => x.g === g || (x.rest || []).includes(g)); stPick = stPick === s.g ? null : s.g; renderStats(); });
+  window._stExport = () => ({title: `${M[1]} · ${$('#stTableT').textContent} · ${from} ~ ${to}`,
+    head: [gName, ...bks.map(b => bLabel(b, stUnit, true)), '합계', '비중(%)'],
+    body: [...groups.map(g => [g, ...bks.map(b => Math.round(tab.get(g)[b] * 100) / 100), Math.round(sum(tab.get(g)) * 100) / 100, T ? Math.round(sum(tab.get(g)) / T * 100) : 0]),
+      ['합계', ...bks.map(b => Math.round(tot[b] * 100) / 100), Math.round(T * 100) / 100, 100]]});
+}
+window.addEventListener('resize', () => { if ($('#pg-stat').classList.contains('on')) renderStats(); });
+$('#stRange').onchange = e => { stRange = e.target.value; renderStats(); };
+$('#stFrom').onchange = $('#stTo').onchange = () => renderStats();
+$('#stGroup').onchange = e => { stGroup = e.target.value; stPick = null; renderStats(); };
+$('#stXls').onclick = () => window._stExport && act('stats_export', window._stExport(), p => '엑셀로 저장했습니다: ' + p.split(/[\\/]/).pop());
+
 /* ---------------------------------------------------------------- 버튼·키 */
 $$('#nav a').forEach(a => a.onclick = () => go(a.dataset.pg));
 $$('[data-go3]').forEach(b => b.onclick = () => go(b.dataset.go3));
@@ -697,7 +874,7 @@ async function poll(force) {
   finally { polling = false; }
 }
 /* 통합 화면에서 부름 */
-window.hubGo = pg => go(['work', 'hist', 'vault', 'set'].includes(pg) ? pg : 'work');
+window.hubGo = pg => go(['work', 'hist', 'stat', 'vault', 'set'].includes(pg) ? pg : 'work');
 window.hubRefresh = async () => { try { INFO = await call('info', {}); CFG = INFO.cfg; renderAll(); if ($('#pg-set').classList.contains('on')) renderSet(); } catch (e) {} };
 window.hubListLoaded = res => window.onDropped(res);
 window.hubRoute = () => (($$('#nav a.on')[0] || {}).dataset || {}).pg || 'work';

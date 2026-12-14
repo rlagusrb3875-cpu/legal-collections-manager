@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """법조치 자동화 — 시작 파일 (압류추심 검수 + 지급명령 업로드를 한 창에)
 
-  기본        : 앱 창 (Windows 는 Edge WebView2), 주소 번호 42071~42079 칸 (court_search/PORTS.md)
+  기본        : 앱 창 (Windows 는 Edge WebView2), 주소 번호 42071~42079 칸
   --browser   : 앱 창을 못 띄울 때 예비 — 내 PC 안(127.0.0.1)에서만 열리는 화면을 Edge 로
   --serve     : 창 없이 화면 서버만 (개발·시험용)  [--port 번호]
   --self-test : 바탕화면에 자가 진단 TXT
@@ -23,7 +23,7 @@ for p in (os.path.join(HERE, "core"), HERE, os.path.join(ROOT, "lib")):
         sys.path.insert(0, p)
 
 APP_NAME = "법조치 자동화"
-VERSION = "3.0.2"
+VERSION = "3.7.2"
 APP_ID = "beopjochi"   # 화면 이름표 — ui/index.html 의 data-app-id 와 같아야 함
 APP_PORT = 42071       # 주소 번호 칸 42071~42079
 UI_DIR = os.path.join(HERE, "ui")
@@ -185,6 +185,10 @@ def run_app():
     gui = "edgechromium" if sys.platform == "win32" else None
     webview.start(gui=gui, private_mode=False, storage_path=storage, http_port=port,
                   debug="--debug" in sys.argv, icon=os.path.join(HERE, "app.ico"))
+    try:
+        SZ._flush()   # 창을 닫을 때 밀린 결과 저장(엑셀·results.json)을 끝까지
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- 브라우저 모드 (예비·개발)

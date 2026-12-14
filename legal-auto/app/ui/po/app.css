@@ -395,3 +395,45 @@ td.tm{white-space:nowrap;color:var(--ink-2)}
 #pg-vault .tw2{max-height:none}
 /* 설정: 넓은 화면에선 칸 사이를 넉넉히 */
 @media(min-width:1280px){.page{gap:18px}}
+
+/* 작업량 분석 */
+.stbar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:12px 16px;margin-bottom:16px}
+.stc{display:flex;align-items:center;gap:8px}
+.stc .lab{font-size:12px;color:var(--ink-3);font-weight:600;white-space:nowrap}
+.stc select.inp{min-width:150px}
+.stdates{display:flex;align-items:center;gap:6px;color:var(--ink-3)}
+.stempty{display:flex;flex-direction:column;gap:6px;padding:40px 20px;align-items:center;text-align:center}
+.stkpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stkpi .kp{padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.stkpi .kp .lab{font-size:12px;color:var(--ink-3);font-weight:600}
+.stkpi .kp b{font-size:24px;letter-spacing:-.02em}
+.stkpi .kp .why b{font-size:inherit}
+.stkpi .up,.sttab td.up{color:var(--blue-ink)}
+.stkpi .down,.sttab td.down{color:#b4453c}
+.stchart{overflow-x:auto}
+.stchart svg{display:block;min-width:100%}
+.stchart .gl{stroke:var(--line-2);stroke-width:1}
+.stchart .ax{fill:var(--ink-3);font-size:11px}
+.stchart .vl{fill:var(--ink-2);font-size:10.5px;font-weight:600}
+.stleg{gap:10px !important}
+.stleg span{display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;color:var(--ink-2);white-space:nowrap}
+.stleg span.off{opacity:.35}
+.stleg i,.sttab .dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.sttw{overflow:auto;max-height:calc(100vh - 260px);min-height:200px}
+.sttab th,.sttab td{white-space:nowrap}
+.sttab thead th{position:sticky;top:0;z-index:2}
+.sttab tfoot td{position:sticky;bottom:0;background:var(--panel-2);z-index:2;font-weight:700;border-top:1px solid var(--line)}
+.sttab .g{position:sticky;left:0;background:var(--panel);z-index:1;text-align:left;min-width:160px}
+.sttab thead .g{z-index:3}
+.sttab tfoot .g{background:var(--panel-2);z-index:3}
+.sttab .dot{margin-right:7px;vertical-align:-1px}
+.sttab tbody tr{cursor:pointer}
+.sttab tbody tr:hover td{background:var(--blue-soft)}
+.sttab tbody tr.on td{background:var(--blue-soft)}
+.sttab tbody tr.rest td.g{color:var(--ink-3)}
+.sttab td.z{color:var(--line)}
+.sttab .s{background:var(--panel-2)}
+.sttab thead .s{background:var(--panel-2)}
+.ststaff .why b{color:var(--ink)}
+.ststaff .bad{color:#b4453c;font-weight:600}
+@media (max-width:1100px){.stkpi{grid-template-columns:repeat(2,minmax(0,1fr))}}

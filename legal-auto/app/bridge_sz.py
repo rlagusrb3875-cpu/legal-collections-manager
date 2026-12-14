@@ -23,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "core"))
 import engine as E  # noqa: E402
+import fixer as F  # noqa: E402
 import ledger as L  # noqa: E402
 
 APP_NAME = "압류추심 검수"
@@ -78,6 +79,46 @@ def _is_login(page):
         return False
 
 
+class _Lazy:
+    """비싼 저장(결과 엑셀·results.json)을 뒤로 미룸 (속도 12-10).
+    건마다 통째로 다시 쓰면 건이 쌓일수록 느려지고(엑셀 200건 한 번 6초) 그동안 다른 탭도 멈췄음.
+    부르면 「바뀜」만 표시하고, 뒤(스레드)에서 마지막 저장에 걸린 시간의 4배(최소 gap초)마다 한 번 씀.
+    flush() = 밀린 것을 지금 씀 (검수 끝·실행 폴더 바꾸기 전)"""
+
+    def __init__(self, fn, gap):
+        self.fn, self.gap = fn, gap
+        self.next, self.dirty, self.timer = 0.0, False, None
+        self.lock, self.tlock = threading.Lock(), threading.Lock()
+
+    def __call__(self):
+        self.dirty = True
+        with self.tlock:
+            if self.timer is None:
+                self.timer = threading.Timer(max(0.0, self.next - time.time()), self._late)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def _late(self):
+        with self.tlock:
+            self.timer = None
+        self.flush()
+        if self.dirty:   # 쓰는 사이에 또 바뀜(또는 실패) → 다음 차례에
+            self()
+
+    def flush(self):
+        with self.lock:
+            if not self.dirty:
+                return
+            self.dirty = False
+            t = time.time()
+            try:
+                self.fn()
+            except Exception:
+                self.dirty = True   # 쓰는 중 목록이 바뀌는 등 → 다음 차례에 다시
+            finally:
+                self.next = time.time() + max(self.gap, (time.time() - t) * 4)
+
+
 class Bridge:
     def __init__(self):
         self.window = None
@@ -95,10 +136,12 @@ class Bridge:
         self.ws = None         # 지금 보는 실행 폴더
         self.results = []      # 지금 보는 실행의 결과
         self.rev = 0
+        self._xlsx_later = _Lazy(self._write_xlsx, 5)   # 결과 엑셀 — 검수 중엔 뒤에서 가끔
+        self._json_later = _Lazy(self._save_ws, 2)      # results.json — 검수 중엔 뒤에서 자주 (검수원장은 건마다 바로)
         self.hub = None        # 통합(법조치 자동화)에서: 채권·브라우저·한 번에 한 일
         self.list_na, self.list_ok = [], []    # 결재상태로 빠진 건 / 검수원장에 이미 정상인 건
         self._prune_old()
-        self.ledger = L.Ledger(self.data / "검수원장.db")
+        self.ledger = L.Ledger(self.data / "검수원장.db", rules=E.RULES)
         self.ledger.backfill(self._runs())
         last = self._runs()
         if last:
@@ -127,7 +170,8 @@ class Bridge:
         return {"app": APP_NAME, "version": VERSION, "mode": self.mode, "data_dir": str(self.data),
                 "merged": bool(self.hub), "ui": self.ui, "cfg": self._cfg_view(cfg), "list": self._list_view(),
                 "browser": self.browser_status(), "ws": self._ws_view(), "refs": self._refs(),
-                "checks": [{"id": c[0], "name": c[1], "group": c[2], "docs": list(c[3])} for c in E.CHECKS]}
+                "checks": [{"id": c[0], "name": c[1], "group": c[2], "docs": list(c[3])} for c in E.CHECKS],
+                "form_default": E.DEFAULT_FORM, "form_presets": E.FORM_PRESETS}
 
     def ping(self):
         self.last_poll = time.time()
@@ -275,7 +319,8 @@ class Bridge:
                 "skipped": note.get("skipped", 0), "dups": note.get("dups", 0),
                 "na": len(self.list_na), "appr": note.get("appr", ""), "na_rows": self.list_na[:200],
                 "ok": len(self.list_ok), "skip_ok": bool(self.ui.get("skipOk", True)),
-                "avg": avg, "rough": rough, "eta": round(avg * len(todo)),
+                "avg": avg, "rough": rough, "eta": round(avg * len(todo) / E.batch_tabs(E.load_config(), len(todo))),
+                "tabs": E.batch_tabs(E.load_config(), len(todo)),
                 "preview": [{"key": k, "dkey": dk.get(k, ""), "url": u} for k, u in todo[:6]],
                 "sample": self.list_items[0][1] if self.list_items else ""}
 
@@ -284,17 +329,33 @@ class Bridge:
         return sorted([p for p in self.out_root.iterdir() if p.is_dir() and (p / "results.json").exists()],
                       key=lambda p: p.name, reverse=True)
 
+    def _flush(self):
+        """밀린 저장(results.json·엑셀)을 지금"""
+        self._json_later.flush()
+        self._xlsx_later.flush()
+
+    def _drop_pending(self):
+        """지금 실행 폴더를 버릴 때: 밀린 저장을 쓰지 않음"""
+        self._json_later.dirty = self._xlsx_later.dirty = False
+
     def _open_ws(self, path):
+        self._flush()
         self.ws = Path(path)
         d = _jload(self.ws / "results.json", {})
         self.results = d.get("results", [])
         self.ws_meta = d.get("meta", {})
         self.rev += 1
+        # 다른 채권에서 열렸던 건(섞인 리스트) → 다시 검수·고치기도 그 채권 양식으로
+        names = [u.get("name") for u in (E.load_config().get("case_urls") or [])]
+        for r in self.results:
+            if r.get("book") in names and r.get("key"):
+                E.CASE_BOOK[str(r["key"])] = names.index(r["book"])
 
     def _new_ws(self, label):
         name = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
         ws = self.out_root / name
         ws.mkdir(parents=True, exist_ok=True)
+        self._flush()
         self.ws, self.results, self.rev = ws, [], self.rev + 1
         self.ws_meta = {"실행시각": _now(), "목록": label, "버전": VERSION}
         self._save_ws()
@@ -303,13 +364,13 @@ class Bridge:
     def _save_ws(self):
         if not self.ws:
             return
-        _jsave(self.ws / "results.json", {"meta": self.ws_meta, "results": self.results})
+        _jsave(self.ws / "results.json", {"meta": dict(self.ws_meta), "results": list(self.results)})
 
     def _write_xlsx(self):
         if not self.ws:
             return None
         xlsx = self.ws / "일괄검수결과.xlsx"
-        raw = [r for r in self.results]
+        raw = list(self.results)   # 뒤에서 쓰는 사이 목록이 바뀌어도 되게 복사
         meta = dict(self.ws_meta, **{"대상 건수": len(raw)})
         try:
             E.write_report(raw, xlsx, meta)
@@ -327,6 +388,17 @@ class Bridge:
         return next((r for r in self.results if r.get("key") == key), None)
 
     # ------------------------------------------------------------ 결과를 화면용으로
+    @staticmethod
+    def _ocr_view(o):
+        """OCR 로 읽은 값의 근거: 엔진·신뢰도·쪽·다시 읽은 값·원문 조각 (주민번호 뒷자리는 가림)"""
+        if not o or not o.get("eng"):
+            return None
+        mask = lambda s: E.RRN_RE.sub(lambda m: f"{m.group(1)}-{m.group(2)[0]}******", s) if isinstance(s, str) else s
+        return {"eng": o["eng"], "score": o.get("score"), "page": o.get("page"), "variant": o.get("variant"),
+                "verdict": o.get("verdict") or "", "crop": o.get("crop") or "", "win": o.get("win"), "label": o.get("label") or "",
+                "reads": [{"eng": E.OCR_NAMES.get(x["eng"], x["eng"]) + (" (그 줄만 다시)" if x["eng"] == "rapid" else ""),
+                           "text": mask(x.get("text") or ""), "score": x.get("score")} for x in o.get("reads") or []]}
+
     def _view(self, r):
         ng, chk = [], []
         for row in r.get("rows", []):
@@ -338,12 +410,14 @@ class Bridge:
             chk.append(E.PARTIAL_CLAIM_RESULT)
         order = lambda xs: sorted(dict.fromkeys(xs), key=lambda x: (0, int(x[0])) if re.match(r"^\d\. ", x) else (1, x))
         groups = {}
-        for row in r.get("rows", []):
+        for ri, row in enumerate(r.get("rows", [])):
             lab = E.item_label(row)
             g = next((n for n, items in E.REPORT_GROUPS if lab in items or row["항목"] in items), "기타")
             groups.setdefault(g, []).append({
+                "fid": f"{r.get('key')}:{ri}" if (row.get("fix") or {}).get("changes") else "",
                 "item": lab, "doc": row.get("비교문서", ""), "screen": E.mask_rrn(E.fmt(row.get("전산값"))),
-                "docv": E.mask_rrn(E.fmt(row.get("문서값"))), "res": row["결과"], "note": E.mask_rrn(row.get("비고") or "")})
+                "docv": E.mask_rrn(E.fmt(row.get("문서값"))), "res": row["결과"], "note": E.mask_rrn(row.get("비고") or ""),
+                "ocr": self._ocr_view(row.get("ocr"))})
         docs = r.get("docs") or {}
         return {"docs": docs, "scan": any("ocr" in v.lower() for v in docs.values()),
                 "rescued": any("OCR보정" in v and "보완:없음" not in v.split("OCR보정")[-1] for v in docs.values()),
@@ -352,7 +426,9 @@ class Bridge:
                 "name": E.mask_rrn(r.get("name") or ""),
                 "status": r.get("status"), "error": E.mask_rrn(r.get("error") or ""),
                 "ng": order(ng), "chk": order(chk), "summary": E.issue_summary(r),
-                "partial": {"flag": bool(p.get("flag")), "diff": p.get("diff"), "sum": p.get("신청합계"), "total": p.get("총청구금액")},
+                "partial": {"flag": bool(p.get("flag")), "part": bool(p.get("part")), "need": bool(p.get("need")), "diff": p.get("diff"),
+                            "calc": p.get("계산"), "limit": p.get("limit"), "sum": p.get("신청합계"), "total": p.get("총청구금액")},
+                "fixes": self._fix_items(r),
                 "time": r.get("time") or {}, "sec": r.get("sec") or 0, "done": bool(r.get("done")), "memo": r.get("memo", ""),
                 "at": r.get("at", ""),
                 "checks": self._checks_label({c: c in r["checks"] for c in E.CHECK_IDS}) if r.get("checks") else "전체",
@@ -360,7 +436,113 @@ class Bridge:
                 ([{"name": "기타", "items": groups["기타"]}] if "기타" in groups else [])}
 
     def results_view(self):
-        return {"rev": self.rev, "ws": self._ws_view(), "rows": [self._view(r) for r in self.results]}
+        return {"rev": self.rev, "ws": self._ws_view(), "rows": [self._view(r) for r in self.results],
+                "fix_log_n": len(F.load_log())}
+
+    # ------------------------------------------------------------ 전산 바로 고치기
+    @staticmethod
+    def _fix_items(r):
+        """검수 줄 중 고칠 값이 정해진 것 → 화면에서 고르는 목록 (id = 법조치키:줄 번호)"""
+        out = []
+        for i, row in enumerate(r.get("rows") or []):
+            fx = row.get("fix")
+            if not fx or not fx.get("changes"):
+                continue
+            out.append({"id": f"{r.get('key')}:{i}", "what": fx["what"], "why": fx.get("why") or "",
+                        "item": row.get("항목"), "done": fx.get("done") or "",
+                        "changes": [{"label": F.item_name(fx, ch).split(" — ")[-1], "old": ch["old"] or "", "new": ch["new"]}
+                                    for ch in fx["changes"]]})
+        return out
+
+    def fixes(self):
+        """고칠 수 있는 건 (아직 안 고친 것만, 결재상태 승인요청 건만 검수하므로 모두 승인요청 건)"""
+        out = []
+        for r in self.results:
+            items = [x for x in self._fix_items(r) if x["done"] != "고침"]
+            if items:
+                out.append({"key": r.get("key"), "debtor_key": r.get("debtor_key") or "", "name": E.mask_rrn(r.get("name") or ""),
+                            "url": bool(r.get("url")), "items": items})
+        return out
+
+    def fix_log(self):
+        return list(reversed(F.load_log()))
+
+    def open_fix_log(self):
+        p = F.write_log_xlsx(self.data / "고친기록.xlsx")
+        self.open_path(p)
+        return str(p)
+
+    def start_fix(self, ids):
+        """ids = ['법조치키:줄 번호', ...] → 전산에 고쳐 저장 · 다시 열어 확인 · 고친 기록 → 고친 건 다시 검수"""
+        with self.lock:
+            if self.run and self.run["running"]:
+                raise RuntimeError("이미 검수 중입니다.")
+            cfg = E.load_config()
+            if not E.browser_ready(cfg):
+                raise RuntimeError("작업용 브라우저가 연결되지 않았습니다. [작업용 브라우저 열기]로 연 크롬에서 전산에 로그인하세요.")
+            if self.hub:
+                self.hub.guard("sz")
+            plan = {}
+            for x in ids or []:
+                key, _, i = str(x).rpartition(":")
+                r = self._find(key)
+                try:
+                    row = (r or {}).get("rows", [])[int(i)]
+                except (ValueError, IndexError):
+                    continue
+                if r and r.get("url") and row.get("fix") and row["fix"].get("done") != "고침":
+                    plan.setdefault(key, []).append(row["fix"])
+            if not plan:
+                raise RuntimeError("고칠 항목이 없습니다.")
+            items = [(k, self._find(k)["url"]) for k in plan]
+            E.CANCEL = threading.Event()
+            self.run = {"running": True, "kind": "fix", "i": 0, "n": len(items), "key": "",
+                        "t0": time.time(), "case_t0": time.time(), "done": 0, "stopped": False}
+        threading.Thread(target=self._worker, args=("fix", (items, plan), cfg), daemon=True).start()
+        return True
+
+    def _fix(self, items, plan, cfg):
+        """한 탭에서 한 건씩 (고치기는 동시에 하지 않음)"""
+        b = E.connect_browser(cfg)
+        page, fixed = None, []
+        try:
+            page = E.new_work_page(b, b.contexts[0], cfg)
+            for i, (key, url) in enumerate(items, 1):
+                if E.CANCEL.is_set():
+                    break
+                r = self._find(key) or {}
+                self.run.update(i=i, key=key, case_t0=time.time())
+                self.run.setdefault("slots", {})[threading.get_ident()] = {"key": key, "i": i, "t0": time.time()}
+                self._log(f"  [{i}/{len(items)}] {key} 고치기 ({sum(len(f['changes']) for f in plan[key])}칸)")
+                try:
+                    res = F.fix_case(page, key, url, plan[key], E.cfg_for_case(cfg, key), log=self._log)
+                except Exception as e:
+                    res = [{"fx": fx, "ch": ch, "result": "실패", "note": str(e).splitlines()[0][:200]}
+                           for fx in plan[key] for ch in fx["changes"]]
+                F.add_log(F.log_entries(key, r.get("debtor_key"), res))
+                for fx in plan[key]:
+                    rs = [x["result"] for x in res if x["fx"] is fx]
+                    fx["done"] = "고침" if rs and all(v == "고침" for v in rs) else ("일부 고침" if "고침" in rs else (rs[0] if rs else "실패"))
+                cnt = {k: sum(1 for x in res if x["result"] == k) for k in ("고침", "건너뜀", "실패")}
+                self._log(f"      고침 {cnt['고침']} · 건너뜀 {cnt['건너뜀']} · 실패 {cnt['실패']}",
+                          "e" if cnt["실패"] else "o")
+                for x in res:
+                    if x["result"] != "고침":
+                        self._log(f"      {x['result']}: {x['fx']['what']} — {x['note']}", "w")
+                if cnt["고침"]:
+                    fixed.append((key, url))
+                self.run["slots"].pop(threading.get_ident(), None)
+                self.run["done"] += 1
+                self.rev += 1
+                self._json_later()
+        finally:
+            try:
+                if page is not None:
+                    page.close()
+            except Exception:
+                pass
+            b.close()
+        return fixed
 
     # ------------------------------------------------------------ 검수 실행
     def start(self, kind="list", keys=None):
@@ -420,7 +602,14 @@ class Bridge:
         return True
 
     def _on_progress(self, i, n, key):
-        self.run.update(i=i, n=n, key=key, case_t0=time.time())
+        """탭(스레드)마다 지금 보는 건을 따로 적음 — 첫 화면 「지금 보는 건」"""
+        now = time.time()
+        self.run.setdefault("slots", {})[threading.get_ident()] = {"key": key, "i": i, "t0": now}
+        self.run.update(i=max(i, self.run.get("i", 0)) if self.run.get("kind") != "single" else i, n=n, key=key, case_t0=now)
+
+    def _stage(self, tid=None):
+        done = list((E.TIMING.of(tid) if tid else E.TIMING).keys())
+        return next((s for s in STAGES[1:] if s not in done), "판정·저장") if done else "화면"
 
     def _checks_label(self, on):
         if all(on.values()):
@@ -433,7 +622,8 @@ class Bridge:
         res["status"] = E.result_status(res)
         res["time"] = {k: round(v, 1) for k, v in E.TIMING.items()}
         res["time"]["화면"] = round(res.get("_t_screen", 0) or 0, 1)
-        res["sec"] = round(time.time() - self.run["case_t0"], 1)
+        slot = (self.run.get("slots") or {}).pop(threading.get_ident(), None)
+        res["sec"] = res.get("sec") or round(time.time() - (slot or {}).get("t0", self.run["case_t0"]), 1)
         res["at"] = _now()
         old = self._find(res.get("key"))
         if old:
@@ -447,8 +637,8 @@ class Bridge:
             self.results.append(res)
         self.run["done"] += 1
         self.rev += 1
-        self._save_ws()
-        self._write_xlsx()
+        self._json_later()    # 검수 중엔 뒤에서 (건이 쌓여도 다음 건이 기다리지 않게)
+        self._xlsx_later()
         try:
             self.ledger.put(res, self.ws.name if self.ws else "")
         except Exception:
@@ -457,11 +647,19 @@ class Bridge:
     def _worker(self, kind, items, cfg):
         old_out = sys.stdout
         sys.stdout = _Tee(lambda line: self._log(line, "e" if "오류" in line else ""))
-        label = {"list": "검수", "keys": "선택 건 재검수", "problems": "문제 건 재검수", "single": "현재 화면 검수"}[kind]
+        label = {"list": "검수", "keys": "선택 건 재검수", "problems": "문제 건 재검수", "single": "현재 화면 검수",
+                 "fix": "전산 바로 고치기"}[kind]
         self._log(f"{label} 시작 ({self.run['n']}건)", "o")
         try:
             if kind == "single":
                 self._single(cfg)
+            elif kind == "fix":
+                items, plan = items
+                fixed = self._fix(items, plan, cfg)
+                if fixed and not E.CANCEL.is_set():   # 고친 건은 바로 다시 검수해 결과를 새로
+                    self._log(f"고친 {len(fixed)}건 다시 검수", "o")
+                    self.run.update(kind="keys", n=self.run["n"] + len(fixed))
+                    self._batch(fixed, cfg)
             else:
                 self._batch(items, cfg)
                 errs = [r for r in self.results if r.get("status") == "오류" and r.get("key") in {k for k, _ in items}]
@@ -483,6 +681,10 @@ class Bridge:
             except Exception:
                 pass
         finally:
+            try:
+                self._flush()   # 멈추거나 오류로 끝나도 밀린 저장은 끝까지
+            except Exception:
+                pass
             sys.stdout = old_out
             self.run["running"] = False
             self.run["t1"] = time.time()
@@ -497,7 +699,8 @@ class Bridge:
                 t = orig(page, key, cfg_, txt_dir, res, fb)
             except Exception:
                 # 로그인이 풀려 화면이 안 뜬 것이면: 멈추고 기다렸다가 로그인되면 그 건부터 다시
-                if not self.hub or not _is_login(page):
+                # (다른 채권으로 열어 보는 중(_probe)이면 기다리지 않음 — 그 채권은 안 쓰는 채권일 수 있음)
+                if res.get("_probe") or not self.hub or not _is_login(page):
                     raise
                 self._log("관리 사이트 로그인이 풀림 — 다시 로그인하면 이 건부터 이어서 합니다", "e")
                 self.run["login"] = True
@@ -518,7 +721,7 @@ class Bridge:
                         on_progress=self._on_progress, on_result=self._on_result)
         finally:
             E.check_loaded_page = orig
-        self._write_xlsx()
+        self._flush()
 
     def _single(self, cfg):
         b = E.connect_browser(cfg)
@@ -548,9 +751,30 @@ class Bridge:
         rough = not avg
         avg = avg or ROUGH_SEC
         left = max(0, r.get("n", 0) - r.get("done", 0)) if r.get("running") else 0
-        return {"n": len(rs), "ok": cnt["정상"], "ng": cnt[E.NG], "chk": cnt[E.CHK], "err": cnt["오류"],
+        tabs = E.batch_tabs(E.load_config(), r.get("n", 0)) if r.get("running") else 1
+        el = (r.get("t1") or time.time()) - r["t0"] if r else 0
+        pace = (el / r["done"]) if r.get("running") and r.get("done") else avg / tabs   # 탭 여러 개면 끝나는 속도로 남은 시간
+        # 첫 화면 진행 현황: 지금 건 · 단계 · 그 건 몇 초째 / 방금 끝난 건 / 단계별 평균 초 (어디서 오래 걸리는지)
+        self.last_poll = time.time()
+        cur = []
+        if r.get("running"):
+            for tid, sl in sorted((r.get("slots") or {}).items(), key=lambda kv: kv[1]["i"]):
+                cur.append({"key": sl["key"], "i": sl["i"], "stage": self._stage(tid), "sec": round(time.time() - sl["t0"])})
+            if not cur and r.get("key"):
+                cur.append({"key": r["key"], "i": r.get("i", 0), "stage": self._stage(), "sec": round(time.time() - r.get("case_t0", time.time()))})
+        recent = []
+        for x in reversed(rs[-6:]):
+            v = [E.short_err(E.item_label(row)) for row in x.get("rows", []) if row.get("결과") in (E.NG, E.CHK)]
+            recent.append({"key": x.get("key"), "status": x.get("status"), "sec": x.get("sec") or 0,
+                           "issue": (v[0] + (f" 외 {len(set(v)) - 1}" if len(set(v)) > 1 else "")) if v else (x.get("error") or "")[:40]})
+        st = {}
+        for x in rs[-50:]:
+            for k, v in (x.get("time") or {}).items():
+                st.setdefault(k, []).append(v or 0)
+        stage_avg = {k: round(sum(v) / len(v), 1) for k, v in st.items() if v}
+        return {"kind": r.get("kind") if r.get("running") else "", "cur": cur, "recent": recent, "stage_avg": stage_avg,"n": len(rs), "ok": cnt["정상"], "ng": cnt[E.NG], "chk": cnt[E.CHK], "err": cnt["오류"],
                 "total_sec": round(sum(secs)), "avg": round(avg or 0, 1), "running": bool(r.get("running")),
-                "done": r.get("done", 0), "of": r.get("n", 0), "left": left, "eta": round(left * avg), "rough": rough,
+                "done": r.get("done", 0), "of": r.get("n", 0), "left": left, "eta": round(left * pace), "rough": rough, "tabs": tabs,
                 "elapsed": round((r.get("t1") or time.time()) - r["t0"]) if r else 0,
                 "at": (self.ws_meta or {}).get("실행시각", "") if self.ws else "",
                 "list": self._list_view(), "ledger": self.ledger.count()}
@@ -560,12 +784,12 @@ class Bridge:
         r = self.run or {}
         stage = ""
         if r.get("running"):
-            done = list(E.TIMING.keys())
-            stage = next((s for s in STAGES[1:] if s not in done), "판정·저장") if done else "화면"
-            if not done and time.time() - r.get("case_t0", 0) > 1 and r.get("i"):
-                stage = "화면"
+            sl = r.get("slots") or {}
+            stage = self._stage(next(iter(sl))) if sl else self._stage()
         return {"running": bool(r.get("running")), "kind": r.get("kind"), "i": r.get("i", 0), "n": r.get("n", 0),
                 "done": r.get("done", 0), "key": r.get("key", ""), "stage": stage, "stopped": r.get("stopped", False),
+                "tabs": [{"key": v["key"], "i": v["i"], "stage": self._stage(t), "sec": round(time.time() - v["t0"])}
+                         for t, v in sorted((r.get("slots") or {}).items(), key=lambda kv: kv[1]["i"])] if r.get("running") else [],
                 "error": r.get("error"), "login": bool(r.get("login")), "elapsed": round((r.get("t1") or time.time()) - r["t0"], 1) if r else 0,
                 "rev": self.rev, "log": self.log[log_from:], "log_n": len(self.log)}
 
@@ -576,7 +800,7 @@ class Bridge:
                 r["done"] = bool(done)
         self.rev += 1
         self._save_ws()
-        self._write_xlsx()
+        self._xlsx_later()
         return True
 
     def set_memo(self, key, memo):
@@ -584,7 +808,7 @@ class Bridge:
         if r:
             r["memo"] = memo
             self._save_ws()
-            self._write_xlsx()
+            self._xlsx_later()
         return True
 
     def delete_results(self, keys):
@@ -593,7 +817,7 @@ class Bridge:
         self.results = [r for r in self.results if r.get("key") not in keys]
         self.rev += 1
         self._save_ws()
-        self._write_xlsx()
+        self._xlsx_later()
         return {"removed": removed}
 
     def restore_results(self, removed):
@@ -601,13 +825,14 @@ class Bridge:
         self.results += [r for r in removed if r.get("key") not in have]
         self.rev += 1
         self._save_ws()
-        self._write_xlsx()
+        self._xlsx_later()
         return True
 
     def reset_results(self):
         """표 비우기 — 결과 폴더(엑셀)는 그대로 둔다"""
         if self.run and self.run.get("running"):
             raise RuntimeError("검수 중에는 비울 수 없습니다.")
+        self._flush()
         self.ws, self.results, self.ws_meta = None, [], {}
         self.rev += 1
         return True
@@ -652,9 +877,10 @@ class Bridge:
         for rid in ids:
             p = (self.out_root / rid).resolve()
             if p.parent == self.out_root.resolve() and p.is_dir():
-                shutil.rmtree(p, ignore_errors=True)
                 if self.ws and self.ws.name == rid:
+                    self._drop_pending()   # 지울 폴더엔 쓰지 않음
                     self.ws, self.results, self.ws_meta = None, [], {}
+                shutil.rmtree(p, ignore_errors=True)
         self.rev += 1
         return True
 
@@ -671,9 +897,10 @@ class Bridge:
                 pass
 
     # ------------------------------------------------------------ 설정
-    CFG_KEYS = ["checks", "partial_claim_threshold", "background_window", "batch_page_timeout", "batch_pause_sec",
-                "ocr_engine", "ocr_threshold", "ocr_dpi", "ocr_retry", "ocr_deskew", "registry_exclude", "cdp_port", "browser_path", "login_url",
-                "case_urls", "case_url_i", "appr"]
+    CFG_KEYS = ["checks", "partial_gap", "partial_small_balance", "partial_small_gap", "background_window", "batch_page_timeout", "batch_pause_sec", "batch_tabs",
+                "ocr_engine", "ocr_min_score", "ocr_crosscheck", "ocr_majority", "ocr_threshold", "ocr_dpi", "ocr_retry", "ocr_deskew", "registry_exclude", "cdp_port", "browser_path", "login_url",
+                "case_urls", "case_url_i", "appr", "book_forms", "form_sets"]
+    KEEP_ON_DEFAULTS = {"book_forms", "form_sets"}  # 「설정 기본값으로」 에도 지우지 않음 (채권별 검수 양식은 직접 적은 기준)
 
     def _cfg_view(self, cfg):
         v = {k: cfg.get(k) for k in self.CFG_KEYS}
@@ -693,11 +920,21 @@ class Bridge:
             _jsave(E.CONFIG_PATH, user)
         return {"ui": self.ui, "cfg": self._cfg_view(E.load_config())}
 
+    def rename_book_form(self, old, new):
+        user = _jload(E.CONFIG_PATH, {})
+        forms = user.get("book_forms") or {}
+        if old in forms and new not in forms:
+            forms[new] = forms.pop(old)
+            user["book_forms"] = forms
+            _jsave(E.CONFIG_PATH, user)
+
     def default_settings(self):
         self.ui = json.loads(json.dumps(UI_DEFAULT))
         _jsave(self.data / "ui.json", self.ui)
         user = _jload(E.CONFIG_PATH, {})
         for k in self.CFG_KEYS:
+            if k in self.KEEP_ON_DEFAULTS:
+                continue
             if k == "checks":
                 user.pop("checks", None)
             else:
@@ -731,4 +968,5 @@ class Bridge:
         n = lambda name: len(getattr(E, name, {}) or {})
         return {"court": n("COURT_JURISDICTION"), "pros": n("PROSECUTION_ADDR"), "tax": n("TAX_PROSECUTION"),
                 "court_pros": n("COURT_PROSECUTION"), "court_map": len(cfg.get("court_map") or {}),
-                "pros_add": len(ref.get("prosecution_addresses") or {}), "tax_map": len(ref.get("tax_office_map") or {})}
+                "pros_add": len(ref.get("prosecution_addresses") or {}), "tax_map": len(ref.get("tax_office_map") or {}),
+                "tax_area": len(E.TAX_TABLE), "tax_offices": len({o for v in E.TAX_TABLE.values() for o in ([v] if isinstance(v, str) else v.values())})}

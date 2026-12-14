@@ -2,9 +2,11 @@
 
 // 법조치자동화.exe — 프로그램 전체를 품은 실행 파일 하나.
 //
-// 처음 실행: %LOCALAPPDATA%\LegalAuto\v<버전>\ 에 풀고, 자기 자신을 그 옆에 복사한 뒤
+// 처음 실행: %LOCALAPPDATA%\LegalAuto\v<버전>-<지문>\ 에 풀고, 자기 자신을 그 옆에 복사한 뒤
 //           바탕화면에 바로가기를 만든다. 다음부터는 바로 실행한다.
 // 새 버전 exe 를 실행하면 새 버전 폴더에 다시 풀고 예전 버전 폴더는 지운다.
+// 판 번호가 같아도 내용(build.txt = payload 지문)이 다르면 다시 푼다 — 예전엔 같은 판을 다시 빌드하면
+// 이미 풀린 옛 파일을 그대로 써서 고친 기능이 안 보였음 (12-09).
 package main
 
 import (
@@ -29,6 +31,11 @@ var payload []byte
 
 //go:embed version.txt
 var versionText string
+
+//go:embed build.txt
+var buildText string
+
+func readTrim(p string) string { b, _ := os.ReadFile(p); return strings.TrimSpace(string(b)) }
 
 const (
 	appTitle     = "법조치 자동화"
@@ -154,18 +161,22 @@ $s.Save()`, psq(shortcutName), psq(target), psq(filepath.Dir(target)), psq(targe
 
 func main() {
 	ver := strings.TrimSpace(versionText)
+	stamp := ver + "+" + strings.TrimSpace(buildText) // 판 + 내용 지문
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {
 		local = filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local")
 	}
 	base := filepath.Join(local, "LegalAuto")
 	appDir := filepath.Join(base, "v"+ver)
+	if b := strings.TrimSpace(buildText); b != "" && b != "dev" {
+		appDir = filepath.Join(base, "v"+ver+"-"+b) // 같은 판을 다시 빌드한 exe 는 새 폴더에 (돌고 있는 옛 판 파일과 안 부딪힘)
+	}
 	done := filepath.Join(appDir, ".complete")
 
-	// 1) 처음이면 풀기
-	if !exists(done) {
+	// 1) 처음이거나 내용이 바뀐 exe 면 풀기
+	if readTrim(done) != stamp {
 		unlock := lock()
-		if !exists(done) {
+		if readTrim(done) != stamp {
 			os.MkdirAll(base, 0o755)
 			tmp := fmt.Sprintf("%s.tmp%d", appDir, os.Getpid())
 			os.RemoveAll(tmp)
@@ -179,7 +190,7 @@ func main() {
 				unlock()
 				fail("프로그램 폴더를 만들지 못했습니다.\n\n%v", err)
 			}
-			os.WriteFile(done, []byte(time.Now().Format(time.RFC3339)), 0o644)
+			os.WriteFile(done, []byte(stamp), 0o644)
 			// 예전 버전 정리
 			if olds, _ := filepath.Glob(filepath.Join(base, "v*")); olds != nil {
 				for _, o := range olds {
@@ -197,12 +208,11 @@ func main() {
 	localExe := filepath.Join(base, exeName)
 	target := self
 	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(localExe)) {
-		// 내 PC 사본의 버전이 다르면(또는 없으면) 지금 실행한 exe 로 바꾼다
+		// 내 PC 사본(바탕화면 아이콘이 여는 것)의 판·내용이 다르면(또는 없으면) 지금 실행한 exe 로 바꾼다
 		verFile := localExe + ".version"
-		cur, _ := os.ReadFile(verFile)
-		if !exists(localExe) || strings.TrimSpace(string(cur)) != ver {
+		if !exists(localExe) || readTrim(verFile) != stamp {
 			if copyFile(self, localExe) == nil {
-				os.WriteFile(verFile, []byte(ver), 0o644)
+				os.WriteFile(verFile, []byte(stamp), 0o644)
 			}
 		}
 	}

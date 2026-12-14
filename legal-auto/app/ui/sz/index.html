@@ -15,6 +15,7 @@
     <nav class="nav rail-nav">
       <a href="#console" data-view="console" title="검수"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M6 6v7.5"/></svg><span>검수</span></a>
       <a href="#history" data-view="history" title="실행 기록"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg><span>기록</span><i class="cnt" id="histCnt"></i></a>
+      <a href="#fixlog" data-view="fixlog" title="고친 기록 — 전산 바로 고치기로 바꾼 값"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10.5 2.5l3 3-7.5 7.5H3v-3z"/><path d="M8.5 4.5l3 3"/></svg><span>고친 기록</span></a>
       <a href="#analysis" data-view="analysis" title="분석 (인사이트·오류 유형·처리 시간)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13V8M8 13V3M13 13V6"/></svg><span>분석</span></a>
       <a href="#refs" data-view="refs" title="기준표"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5h7l3 3v8H3z"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"/></svg><span>기준표</span></a>
       <a href="#settings" data-view="settings" title="설정"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3"/></svg><span>설정</span></a>
@@ -66,10 +67,12 @@
       <!-- 검수 -->
       <section class="view" id="v-console">
         <div class="kpis" id="chips"></div>
+        <div class="fixban" id="fixBan" hidden></div>
         <div class="card tcard">
           <div class="tbar">
             <label class="search" for="q"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="법조치키·채무자·항목 검색"><span class="kbd">/</span></label>
             <span class="grow"></span>
+            <button class="btn sm fixbtn" type="button" id="btnFix" hidden title="고칠 값이 하나로 정해진 칸(제3채무자 표·사건기본정보)을 전산에 바로 고쳐 저장"></button>
             <button class="btn sm" type="button" id="btnCopy" title="선택한 칸(없으면 표 전체) 복사">복사</button>
             <button class="btn sm" type="button" id="btnXlsx">결과 엑셀</button>
             <button class="btn sm" type="button" id="btnFolder">폴더</button>
@@ -89,6 +92,12 @@
       <section class="view" id="v-history" hidden>
         <div class="top"><div><h1>실행 기록</h1><div class="sub">결과 폴더에 저장된 지난 실행 · [열기]로 검수 화면에 다시 띄웁니다</div></div><button class="btn danger" type="button" id="hClearAll" style="margin-left:auto">기록 전체 삭제</button></div>
         <div class="card"><div class="tbl-wrap" style="border-top:0"><table style="min-width:760px"><thead><tr><th>실행</th><th>목록</th><th>건수</th><th>정상</th><th>불일치</th><th>확인필요</th><th>오류</th><th>소요</th><th></th></tr></thead><tbody id="histTb"></tbody></table></div></div>
+      </section>
+
+      <!-- 고친 기록 -->
+      <section class="view" id="v-fixlog" hidden>
+        <div class="top"><div><h1>고친 기록</h1><div class="sub">전산 바로 고치기로 바꾼 값 · 이전 값 → 새 값 (자료 폴더 고친기록.json)</div></div><button class="btn" type="button" id="flXlsx" style="margin-left:auto">엑셀로 열기</button></div>
+        <div class="card fl-card"><div class="tbl-wrap" style="border-top:0"><table class="fl-tb"><thead><tr><th>시각</th><th>법조치키</th><th>채무자키</th><th>항목</th><th>이전 값</th><th>새 값</th><th>결과</th><th>비고</th></tr></thead><tbody id="flTb"></tbody></table></div></div>
       </section>
 
       <!-- 분석: 인사이트 + 오류 유형 + 처리 시간 한 화면 -->
@@ -117,7 +126,7 @@
       <section class="view" id="v-settings" hidden>
         <div class="top"><div><h1>설정</h1><div class="sub" id="setSub">바꾸면 바로 저장됩니다</div></div></div>
         <div class="set-wrap">
-          <nav class="set-nav" aria-label="설정 목차"><a href="#settings" data-jump="s-look">화면</a><a href="#settings" data-jump="s-table">결과 표</a><a href="#settings" data-jump="s-checks">검수 항목</a><a href="#settings" data-jump="s-rules">판정 기준</a><a href="#settings" data-jump="s-run">실행</a><a href="#settings" data-jump="s-urls">전산 주소</a><a href="#settings" data-jump="s-browser">브라우저</a><a href="#settings" data-jump="s-ocr">OCR</a><a href="#settings" data-jump="s-out">결과 저장</a><a href="#settings" data-jump="s-data">데이터 관리</a></nav>
+          <nav class="set-nav" aria-label="설정 목차"><a href="#settings" data-jump="s-look">화면</a><a href="#settings" data-jump="s-table">결과 표</a><a href="#settings" data-jump="s-checks">검수 항목</a><a href="#settings" data-jump="s-forms">채권별 양식</a><a href="#settings" data-jump="s-rules">판정 기준</a><a href="#settings" data-jump="s-run">실행</a><a href="#settings" data-jump="s-urls">전산 주소</a><a href="#settings" data-jump="s-browser">브라우저</a><a href="#settings" data-jump="s-ocr">OCR</a><a href="#settings" data-jump="s-out">결과 저장</a><a href="#settings" data-jump="s-data">데이터 관리</a></nav>
           <div style="display:grid;gap:16px;min-width:0">
             <div class="card set-sec" id="s-look"><h3>화면</h3><p>프로그램 색과 시작 화면</p>
               <div class="opt hub-note"><div class="l"><b>프로그램 색</b><span>왼쪽 메뉴 [공통 설정 · 채권] → 화면 색에서 바꿉니다 (지급명령과 함께)</span></div></div>
@@ -132,13 +141,22 @@
               <div class="opt" style="grid-template-columns:1fr"><div class="l"><b>보일 열</b><span>끄면 표·복사에서 빠집니다</span></div><div class="chk-grid" id="colToggles"></div></div>
             </div>
             <div class="card set-sec" id="s-checks"><h3>검수 항목</h3><p>위쪽 막대 ③ 검수 항목과 같은 설정입니다. 끈 항목은 검수하지 않고, 그 항목에만 필요한 서류도 받지 않아 빨라집니다.</p><div id="ckSet"></div><div class="opt" style="grid-template-columns:1fr"><div class="l"><b>등기부 검수 제외 제3채무자</b><span>여기 적은 제3채무자는 법인등기부 첨부·열림·발급일을 검사하지 않아요. 한 줄에 하나 · 「(주)」「주식회사」·띄어쓰기는 무시 · 일부만 적어도 돼요 (예: 국민은행)</span><span class="k">registry_exclude</span></div><textarea class="excl" data-cfg-list="registry_exclude" rows="4" placeholder="예)&#10;국민은행&#10;농협은행"></textarea></div></div>
+            <div class="card set-sec" id="s-forms"><h3>채권별 검수 양식</h3><p>채권마다 전산에 적는 대한민국 제3채무자명 · 소관 칸 모양이 다르면 여기서 맞춥니다. <b>{세무서}</b> · <b>{공소청}</b> 자리에 이름이 들어가고, 띄어쓰기 · 전각 괄호 · 콜론 앞뒤 띄움은 봐줍니다. 여러 모양을 허용하려면 한 줄에 하나씩 적습니다. 채권 칸을 비우면 「기본」을 따릅니다. 다음 검수부터 적용됩니다.</p>
+              <div class="fsets"><div class="fsets-h"><b>양식 묶음</b><span>채권마다 쓰는 대한민국 이름 칸 모양을 묶어 둔 것. 새 채권이 다른 양식을 쓰면 [＋ 양식 묶음 추가]로 만들고, 아래 채권 줄에서 고릅니다. 묶음 이름이 채권 이름에 들어 있으면(예: 「가온」) 저절로 그 묶음을 씁니다.</span></div><div id="formSets"></div>
+                <div class="fsets-add"><button type="button" class="btn sm" id="fsAdd">＋ 양식 묶음 추가</button><button type="button" class="btn sm" id="fsReset">가온 · crm 처음 값으로</button></div></div>
+              <div id="formRows"></div>
+              
+            </div>
             <div class="card set-sec" id="s-rules"><h3>판정 기준</h3><p>다음 검수부터 적용됩니다</p>
-              <div class="opt"><div class="l"><b>일부금 청구 확인 기준</b><span>신청합계와 총청구금액 차이 · 넘으면 「9. 일부금청구 확인」</span><span class="k">partial_claim_threshold</span></div><div class="field"><input type="number" step="50000" min="0" data-cfg="partial_claim_threshold"><em>원 이상</em></div></div>
+              <div class="opt"><div class="l"><b>일부금 청구 기준</b><span>차이 = 정본 기준 계산 총액(승인요청일까지) − 채권잔액(신청합계) · 이 금액 이상인데 청구내용에 「중 일부금」이 없으면 「9. 일부금청구 확인」 불일치</span><span class="k">partial_gap</span></div><div class="field"><input type="number" step="100000" min="0" data-cfg="partial_gap"><em>원 이상</em></div></div>
+              <div class="opt"><div class="l"><b>채권잔액이 작은 건</b><span>채권잔액이 이 금액 이하면 아래 기준을 씀</span><span class="k">partial_small_balance</span></div><div class="field"><input type="number" step="100000" min="0" data-cfg="partial_small_balance"><em>원 이하</em></div></div>
+              <div class="opt"><div class="l"><b>작은 건의 일부금 기준</b><span>채권잔액이 작은 건은 차이가 이 금액 이상이면 일부금 청구</span><span class="k">partial_small_gap</span></div><div class="field"><input type="number" step="50000" min="0" data-cfg="partial_small_gap"><em>원 이상</em></div></div>
               <div class="opt"><div class="l"><b>대상 결재상태</b><span>원래 신청 리스트에 「결재상태」 칸이 있으면 이 값인 건만 검수 · 다른 상태는 「대상 아님」 · 비우면 모두 (다음에 목록을 넣을 때부터)</span><span class="k">appr</span></div><div class="field"><input type="text" data-cfg="appr" placeholder="모두" style="width:140px"></div></div>
             </div>
             <div class="card set-sec" id="s-run"><h3>실행</h3><p>속도와 다른 작업과의 병행</p>
               <div class="opt"><div class="l"><b>검수용 창 최소화</b><span>따로 창을 열어 최소화 · 쓰던 창을 가리지 않음</span><span class="k">background_window</span></div><label class="sw"><input type="checkbox" data-cfg="background_window"><span></span></label></div>
               <div class="opt"><div class="l"><b>화면 대기 시간</b><span>한 건의 전산 화면이 뜰 때까지 최대</span><span class="k">batch_page_timeout</span></div><div class="field"><input type="number" min="5" max="180" data-cfg="batch_page_timeout"><em>초</em></div></div>
+              <div class="opt"><div class="l"><b>동시에 보는 탭 수</b><span>탭마다 남은 건 중 맨 앞 건을 가져가 동시에 검수 (1~4). 전산이 느려지거나 오류가 늘면 줄이세요</span><span class="k">batch_tabs</span></div><div class="field"><input type="number" min="1" max="4" data-cfg="batch_tabs"><em>개</em></div></div>
               <div class="opt"><div class="l"><b>건 사이 쉬는 시간</b><span>전산 부담이 크면 1~2초</span><span class="k">batch_pause_sec</span></div><div class="field"><input type="number" min="0" max="10" data-cfg="batch_pause_sec"><em>초</em></div></div>
               <div class="opt"><div class="l"><b>오류 건 자동 재시도</b><span>화면이 안 뜬 건 등을 목록 끝에서 한 번 더</span></div><label class="sw"><input type="checkbox" data-ui="retry"><span></span></label></div>
             </div>
@@ -152,7 +170,10 @@
               <div class="opt"><div class="l"><b>브라우저 경로</b><span>비우면 크롬 → 엣지 순으로 자동</span><span class="k">browser_path</span></div><div class="field"><input class="wide" type="text" data-cfg="browser_path" placeholder="자동"></div></div>
             </div>
             <div class="card set-sec" id="s-ocr"><h3>OCR</h3><p>글자층이 없는 스캔본 초본·정본 읽기</p>
-              <div class="opt"><div class="l"><b>OCR 엔진</b><span class="k">ocr_engine</span></div><div class="field"><select data-cfg="ocr_engine"><option value="auto">자동 (Windows 기본 OCR)</option><option value="windows">Windows 기본 OCR</option><option value="tesseract">Tesseract (설치된 경우)</option></select></div></div>
+              <div class="opt"><div class="l"><b>OCR 엔진</b><span class="k">ocr_engine</span></div><div class="field"><select data-cfg="ocr_engine"><option value="auto">자동 (RapidOCR → Windows OCR)</option><option value="rapid">RapidOCR만</option><option value="windows">Windows OCR만</option><option value="tesseract">Tesseract (설치된 경우)</option></select></div></div>
+              <div class="opt"><div class="l"><b>신뢰도 기준</b><span>OCR 이 이보다 낮은 신뢰도로 읽은 성명·주민번호·바코드·금액은 그대로 넘기지 않고 다시 읽어 대조 · 못 맞추면 확인필요 · 높일수록 꼼꼼하고 확인필요가 늘어남</span><span class="k">ocr_min_score</span></div><div class="seg" data-cfg="ocr_min_score"><button type="button" data-v="0.8">0.80</button><button type="button" data-v="0.85">0.85</button><button type="button" data-v="0.9">0.90</button><button type="button" data-v="0.95">0.95</button></div></div>
+              <div class="opt"><div class="l"><b>의심 값 다시 읽어 대조</b><span>신뢰도가 낮거나 · O/0 같은 혼동 글자를 바꿔야만 맞거나 · 전산과 다르게 읽힌 값은 그 줄만 확대해 RapidOCR 과 Windows OCR 로 한 번 더 읽음. 보정 없이 같은 값이 나와야 일치</span><span class="k">ocr_crosscheck</span></div><label class="sw"><input type="checkbox" data-cfg="ocr_crosscheck"><span></span></label></div>
+              <div class="opt"><div class="l"><b>세 번 중 두 번 같으면 일치 (다수결)</b><span>처음 읽은 값 · RapidOCR 다시 · Windows OCR 중 두 번이 같으면 일치. RapidOCR 만 두 번 같으면 Windows OCR 쪽 차이가 B↔8 · O↔0 같은 헷갈리는 글자일 때만. 끄면 모두 같아야 일치(확인필요가 늘어남)</span><span class="k">ocr_majority</span></div><label class="sw"><input type="checkbox" data-cfg="ocr_majority"><span></span></label></div>
               <div class="opt"><div class="l"><b>흐린 스캔 다시 읽기</b><span>성명·주민번호·바코드·독촉비용을 못 찾았거나 전산 값과 다르면 「선명하게」「적응 이진화」「확대」로 다시 읽어 빈 값만 채움 (느려질 수 있음)</span><span class="k">ocr_retry</span></div><label class="sw"><input type="checkbox" data-cfg="ocr_retry"><span></span></label></div>
               <div class="opt"><div class="l"><b>기울어진 스캔 바로 세우기</b><span>삐뚤게 스캔된 쪽을 OCR 전에 반듯하게 돌림 (±7도까지)</span><span class="k">ocr_deskew</span></div><label class="sw"><input type="checkbox" data-cfg="ocr_deskew"><span></span></label></div>
               <div class="opt"><div class="l"><b>배경 무늬 제거 강도</b><span>이보다 밝은 점은 흰색으로 · 0 = 끔 · 글자가 옅은 스캔은 자동으로 높여 글자를 살림</span><span class="k">ocr_threshold</span></div><div class="field"><input type="number" min="0" max="255" data-cfg="ocr_threshold"></div></div>
@@ -200,6 +221,7 @@
         <button class="btn sm" type="button" id="dNext" title="다음 건 (J)">다음 ›</button>
         <span class="grow"></span>
         <button class="btn sm" type="button" id="dDone" hidden>미조치로 되돌리기</button>
+        <button class="btn fixgo" type="button" id="dFixGo" hidden title="이 건의 고칠 값을 확인하고 관리 사이트에 바로 고쳐 저장"></button>
         <button class="btn pri" type="button" id="dDoneNext" title="조치 완료로 표시하고 다음 미조치 건으로 (D)">조치 완료하고 다음 문제 건 ▶<kbd>D</kbd></button>
       </div>
     </div>
@@ -207,6 +229,13 @@
 </div>
 <div class="scrim" id="scrim"></div>
 <div class="modal" id="modal" hidden><div class="bg" data-close="1"></div><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mT"><h3 id="mT"></h3><p id="mP"></p><div id="mX"></div><div class="acts"><button class="btn" type="button" data-close="1">취소</button><button class="btn danger fill" type="button" id="mOk">삭제</button></div></div></div>
+<div class="modal" id="fixSheet" hidden><div class="bg" data-fclose="1"></div><div class="dlg fix-dlg" role="dialog" aria-modal="true" aria-labelledby="fxT">
+  <div class="fx-head"><h3 id="fxT">전산 바로 고치기</h3><span class="muted" id="fxSub"></span><button class="x" type="button" data-fclose="1" aria-label="닫기">×</button></div>
+  <p class="fx-note">고른 칸을 관리 사이트에 새 값으로 바꿔 넣고 저장합니다 — 제3채무자 표(이름·소관·송달주소·압류구분·안분금액)는 <b>「제3채무자 저장」</b>, 위쪽 사건기본정보(위변조바코드·관할법원·법조치세부)는 <b>「압류및추심 수정」</b>. 저장한 뒤 화면을 다시 열어 바뀌었는지 확인합니다. 지금 칸 값이 검수 때와 다르면 고치지 않고 건너뜁니다. 고친 칸은 <b>고친 기록</b>에 이전 값·새 값으로 남고, 고친 건은 바로 다시 검수합니다.</p>
+  <div class="fx-tools"><label class="ck"><input type="checkbox" id="fxAll" checked> 모두 고르기</label><span class="grow"></span><span class="muted">이자계산식·집행권원 서류명·등기부 파일명, 후보가 여럿인 칸은 사람이 고칩니다</span></div>
+  <div class="fx-list" id="fxList"></div>
+  <div class="acts"><button class="btn" type="button" data-fclose="1">취소</button><button class="btn pri" type="button" id="fxGo">고치기</button></div>
+</div></div>
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button type="button" id="toastU" hidden>되돌리기</button></div>
 <script src="app.js"></script>
 </body>

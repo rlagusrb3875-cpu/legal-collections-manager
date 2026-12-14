@@ -18,13 +18,14 @@ from urllib.parse import parse_qs, urlparse
 DEBTORS = {}   # 채무자키 → {"name", "files": [파일이름]}
 CASES = {}     # 법조치키 → {"amt", "calc_amt", "files": [{"name", "gub", "saved"}]}
 LOCK = threading.Lock()
-OPT = {"custom": False}   # True = 실제 관리 사이트처럼 끌어올리는 드롭다운(MUI 식, mousedown 에 열림)
+OPT = {"custom": False, "fade": 0}   # fade: 고른 뒤 목록이 사라지기까지 남는 ms (실제 MUI 처럼 닫히는 동안 눌림) · True = 실제 관리 사이트처럼 끌어올리는 드롭다운(MUI 식, mousedown 에 열림)
 GUB = ["선택", "원인서류", "양수도계약서", "양도통지서", "서증", "채권계산서", "위임서류", "초본"]
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" + b" " * 400
 
 
 def setup(fixture):
     OPT["custom"] = bool(fixture.get("custom"))
+    OPT["fade"] = int(fixture.get("fade") or 0)
     DEBTORS.clear()
     CASES.clear()
     DEBTORS.update(fixture.get("debtors", {}))
@@ -52,12 +53,13 @@ def collect_page(dk):
 MUI_JS = r"""
 // MUI 처럼: 칸을 mousedown 해야 목록이 body 끝에 뜸. 스크립트 click() 으로는 안 열림
 function muiOpen(trig){
-  document.querySelectorAll('.MuiPopover-root').forEach(x=>x.remove());
+  document.querySelectorAll('.MuiPopover-root').forEach(x=>{ if(!x.dataset.closing) x.remove(); });  // 닫히는 중인 다른 목록은 남음
   const opts=JSON.parse(trig.dataset.opts), r=trig.getBoundingClientRect();
   const pop=document.createElement('div'); pop.className='MuiPopover-root'; pop.setAttribute('role','presentation');
   pop.innerHTML='<div class="MuiPaper-root" style="position:absolute;background:#fff;border:1px solid #999;left:'+(r.left+scrollX)+'px;top:'+(r.bottom+scrollY)+'px"><ul class="MuiMenu-list" role="listbox"></ul></div>';
   for(const o of opts){const li=document.createElement('li');li.className='MuiMenuItem-root';li.setAttribute('role','option');li.textContent=o;li.style.padding='4px 12px';li.style.cursor='pointer';
-    li.onclick=()=>{trig.textContent=o;trig.nextElementSibling.value=String(opts.indexOf(o));pop.remove();};pop.querySelector('ul').appendChild(li)}
+    li.onclick=()=>{trig.textContent=o;trig.nextElementSibling.value=String(opts.indexOf(o));
+      if(window.FADE){pop.dataset.closing='1';setTimeout(()=>pop.remove(),window.FADE)}else pop.remove();};pop.querySelector('ul').appendChild(li)}
   document.body.appendChild(pop);
 }
 document.addEventListener('mousedown',e=>{const t=e.target.closest('.MuiSelect-select');if(t){e.preventDefault();muiOpen(t)}});
@@ -102,7 +104,7 @@ def legal_page(dk, lk):
 <div id="lcbox">채권계산서 : {dd('lc', ['법비용구분', '적용', '미적용', '매입당시금액'], '법비용구분')}
  <input type="date" value="2026-12-03"> <button class='btn' id='gen'>생성</button></div>"""
     script = f"""
-const LK={json.dumps(lk)}, DK={json.dumps(dk)}, GUB={json.dumps(GUB)}, CUSTOM={json.dumps(OPT["custom"])};
+const LK={json.dumps(lk)}, DK={json.dumps(dk)}, GUB={json.dumps(GUB)}, CUSTOM={json.dumps(OPT["custom"])}; window.FADE={OPT["fade"]};
 {MUI_JS}
 const pending=[];
 document.getElementById('addBtn').onclick=()=>document.getElementById('fi').click();

@@ -1245,7 +1245,7 @@ PANE.save = async el => {
   const [bk, au] = await Promise.all([api('backups'), api('autostart_get')]);
   el.innerHTML = `<div class="card"><div class="card-h"><h2>시작</h2></div><div class="card-b" style="padding:8px 0 4px">
     ${srow('PC 켤 때 자동으로 실행', au.supported ? `Windows에 로그인하면 「종합관리」가 바로 열려요 · 이 PC의 이 사용자만${au.other ? ' · <b style="color:var(--warn)">다른 위치의 프로그램이 등록돼 있어요 — 켜면 지금 프로그램으로 바꿔요</b>' : ''}` : esc(au.why),
-      au.supported ? tg(au.on, 'id="autoOn"') : '<span class="chip wait">회사 PC에서</span>')}
+      au.supported ? tg(au.on, 'id="autoOn"') : '<span class="chip wait">Windows PC에서</span>')}
   </div></div>
   <div class="card"><div class="card-h"><h2>저장 · 백업</h2></div><div class="card-b" style="padding:8px 0 4px">
     ${srow('자료 저장 위치', esc(INFO.data_dir) + ' · 사건 대장 · 조회 결과 · 설정', '<button class="btn sm" id="dd">바꾸기</button> <button class="btn sm ghost" id="do">열기</button>')}

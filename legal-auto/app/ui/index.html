@@ -19,6 +19,7 @@
       <div class="gl" data-g="sz">
       <a data-view="sz:console"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M6 6v7.5"/></svg>검수</a>
       <a data-view="sz:history"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>실행 기록</a>
+      <a data-view="sz:fixlog"><svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-7.5 7.5H3v-3z"/><path d="M8.5 4.5l3 3"/></svg>고친 기록</a>
       <a data-view="sz:analysis"><svg viewBox="0 0 16 16"><path d="M3 13V8M8 13V3M13 13V6"/></svg>분석</a>
       <a data-view="sz:refs"><svg viewBox="0 0 16 16"><path d="M3 2.5h7l3 3v8H3z"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"/></svg>기준표</a>
       <a data-view="sz:settings" class="sub"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2"/></svg>압류추심 설정</a>
@@ -27,6 +28,7 @@
       <div class="gl" data-g="po">
       <a data-view="po:work"><svg viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>오늘 작업</a>
       <a data-view="po:hist"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>진행 기록</a>
+      <a data-view="po:stat"><svg viewBox="0 0 16 16"><path d="M3 13.5V8M7 13.5V3M11 13.5V9M14.5 13.5h-13"/></svg>작업량 분석</a>
       <a data-view="po:vault"><svg viewBox="0 0 16 16"><path d="M2 5l6-2.6L14 5 8 7.6z"/><path d="M2 5v6.4L8 14l6-2.6V5M8 7.6V14"/></svg>계약서 보관함</a>
       <a data-view="po:set" class="sub"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2"/></svg>지급명령 설정</a>
       </div>
@@ -68,13 +70,14 @@
         <div class="card" id="setBooks"></div>
         <div class="card">
           <h2>시작할 때 · 도는 동안</h2>
+          <label class="sw"><input type="checkbox" data-h="book_open"><span><b>채권을 고르면 그 채권 열고 로그인</b><small>위 막대·첫 화면에서 채권을 누르면 작업용 브라우저에 그 채권의 처음 주소를 열고 로그인 단추를 누릅니다. 아이디·비밀번호는 브라우저에 저장해 둔 것을 씁니다 (프로그램은 저장하지 않음)</small></span></label>
           <label class="sw"><input type="checkbox" data-h="auto_book"><span><b>시작 전에 채권 확인</b><small>첫 건을 열어 보고, 지금 채권에서 안 열리면 열리는 채권으로 바꿉니다 (어느 채권에서도 안 열리면 시작하지 않고 알림)</small></span></label>
           <label class="sw"><input type="checkbox" data-h="login_wait"><span><b>로그인이 풀리면 멈추고 기다리기</b><small>관리 사이트 로그인 화면이 뜨면 그 자리에서 멈춥니다. 작업용 브라우저에서 다시 로그인하면 그 건부터 이어서 합니다 (끄면 그 건은 오류로 넘어감)</small></span></label>
           <p class="muted">한 번에 한 일만 작업용 브라우저를 씁니다 — 같은 창을 둘이 동시에 누르면 서로 망가뜨려서. 한쪽이 도는 동안 다른 쪽은 「끝나면 바로 시작」으로 예약할 수 있습니다.</p>
         </div>
         <div class="card">
           <h2>작업용 브라우저 <span class="muted">관리 사이트 로그인은 이 브라우저에서 한 번</span></h2>
-          <div class="fld"><label>처음 열 주소<small>로그인 화면</small></label><input class="inp mono" data-h="login_url"></div>
+          <div class="fld"><label>처음 열 주소<small>평소엔 지금 채권의 처음 주소를 엶 · 이 칸은 채권 주소를 모를 때만</small></label><input class="inp mono" data-h="login_url"></div>
           <div class="fld"><label>브라우저 경로<small>비우면 크롬 → 엣지 자동</small></label><input class="inp mono" data-h="browser_path" placeholder="자동"></div>
           <div class="fld"><label>연결 번호<small>예전 두 번호(9222·9262) → 하나로</small></label><input class="inp num" data-h="cdp_port" style="width:100px"></div>
           <div class="fld"><label></label><button class="btn" type="button" id="setBr">작업용 브라우저 열기</button></div>

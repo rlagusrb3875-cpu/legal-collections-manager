@@ -50,3 +50,30 @@ jobs:
         run: python -u dev/e2e_sz.py
       - name: 지급명령 업로드
         run: python -u dev/e2e_po.py
+      - name: 규칙별 시험 (일부금 · 관할세무서 · 바로 고치기 · 작업량 · 양식 묶음 · 채권 섞인 목록 · 자동 로그인 · OCR 다수결)
+        run: |
+          set -e
+          for t in test_partial test_tax_offices test_fix test_workdb test_book_forms test_mixed_books test_autologin test_ocr_majority; do
+            echo "::group::$t"
+            python -u dev/$t.py
+            echo "::endgroup::"
+          done
+
+  card-target:
+    name: 카드 압류대상 추출 — 판정 · 개인정보 처리 시험
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: card-target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 한글 글꼴 (가짜 신용정보 PDF용)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum
+      - run: pip install -r requirements.txt
+      - name: 판정 (모양이 다른 PDF 5종 · 깨진 PDF · 원자료)
+        run: python -u dev/test_core.py
+      - name: 서버 개인정보 처리 (디스크에 안 남김 · 이 PC 주소만 · 긴 숫자 가림)
+        run: python -u dev/test_server.py

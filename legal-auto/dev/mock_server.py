@@ -50,6 +50,12 @@ for _i, _n in enumerate(_NAMES):
                  thirds=[("주식회사 우리은행", "예금", "서울특별시 중구 소공로 51"), ("농협은행 주식회사", "예금", "서울특별시 중구 통일로 120")])
     if _i == 1:
         _case["court"] = "서울남부지방법원"          # 관할법원 오류
+    if _i == 2:  # 1005 대구 수성구 — 관할 세무서가 아닌 서대구세무서 (예전엔 「대구」 글자만 보고 정상)
+        _case["detail"] = "예금+세무서"
+        _case["thirds"].append(("대한민국(소관:서대구세무서)", "세무서", "대구 수성구 동대구로 366 (범어동, 대구광역공소청)"))
+    if _i == 7:  # 1010 대구 수성구 — 맞는 수성세무서
+        _case["detail"] = "예금+세무서"
+        _case["thirds"].append(("대한민국(소관:수성세무서)", "세무서", "대구 수성구 동대구로 366 (범어동, 대구광역공소청)"))
     if _i == 3:
         _case["doc_barcode"] = "4003-5103-6203-9999"  # 정본 바코드가 전산과 다름
     if _i == 4:
@@ -59,10 +65,40 @@ for _i, _n in enumerate(_NAMES):
         _case["thirds"].append(("주식회사 우리은행", "예금", "서울특별시 중구 소공로 51"))
     if _i == 8:
         _case["fee"], _case["doc_fee"] = "25,000", "30,000"  # 독촉비용 다름
+    if _i == 9:
+        _case["apportion_off"] = -1                   # 안분금액 합계가 총청구금액보다 1원 적음
     CASES[_k] = _case
 
 
-SCANNED = {("1003", "jeongbon"): "옅음", ("1008", "chobon"): "흐림"}  # 흐린 스캔본으로 줄 건
+# 실제 관리 사이트 모양 제3채무자 표 (real3): 칸마다 입력칸 · 「대한민국」 + 소관(드롭다운 「직접입력」 + 글자 칸) · 대표자·송달주소 입력칸 ·
+# 선택 칸 · 「제3채무자 저장」 (선택한 줄만 저장 → 다시 열면 바뀐 값). 이름에 「|」가 있으면 앞 = 이름 칸, 뒤 = 소관 칸
+_REP = "위 법률상 대표자 법무부장관 이용철"
+for _k, _gov in (("2001", ("대한민국|서대구세무서", "세무서", "대구시 수성구 동대구로 366 (대구광역공소청)")),
+                 ("2002", ("대한민국|과학기술정보통신부 우정사업본부", "예금", "대구시 수성구 동대구로 363 (대구광역공소청)"))):
+    _c = dict(CASES["1005"])
+    _c.update(name="서지호" if _k == "2001" else "문가영", real3=True, detail="예금+세무서" if _k == "2001" else "예금",
+              thirds=[("주식회사 우리은행", "예금", "서울특별시 중구 소공로 51"), _gov],
+              reps=["은행장 조병규", _REP])
+    CASES[_k] = _c
+_c = dict(CASES["1005"])
+_c.update(name="배수지", real3=True, detail="예금", court="서울남부지방법원", doc_barcode="4002-5102-6202-7302", barcode="4002-5102-6202-7392",
+          thirds=[("주식회사 우리은행", "예금", "서울특별시 중구 소공로 51"), ("대한민국|수성세무서", "예금", "대구시 수성구 동대구로 366 (대구광역공소청)")],
+          reps=["은행장 조병규", _REP], apportion_off=-1)
+CASES["2003"] = _c
+
+
+def _valid_rrn(r):
+    """지어낸 주민번호의 끝자리를 검증번호 규칙에 맞춘다 (엔진이 검증번호 틀린 전산 번호를 확인필요로 잡으므로)"""
+    d = "".join(ch for ch in r if ch.isdigit())
+    s = sum(int(a) * w for a, w in zip(d[:12], (2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5)))
+    return r[:-1] + str((11 - s % 11) % 10)
+
+
+for _case in CASES.values():
+    _case["rrn"] = _valid_rrn(_case["rrn"])
+
+
+SCANNED ={("1003", "jeongbon"): "옅음", ("1008", "chobon"): "흐림"}  # 흐린 스캔본으로 줄 건
 
 
 # ── 이자 시나리오 (정본 이자 문구 여러 형태 + 전산 청구내용 계산식) ──
@@ -148,8 +184,10 @@ def _apply_interest():
         c["total"] = f"{total:,}"
         if key == "1002":
             c["sum_"] = f"{total - 1_020_000:,}"
-        elif key == "1007":
+        elif key == "1007":  # 일부금 청구 (실제 화면 모양: 「합계: X 원 중 일부금 Y원」, 총청구금액 = 채권잔액)
             c["sum_"] = f"{total - 830_000:,}"
+            c["content"] += f" 중 일부금 {total - 830_000:,}원"
+            c["total"] = c["sum_"]
         else:
             c["sum_"] = f"{total:,}"
         # 정본 청구취지 문구
@@ -226,19 +264,64 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>법조치</tit
 <table><tr><th>법조치키</th><th>법조치</th><th>법조치세부</th><th>승인요청일</th></tr>
 <tr><td>{key}</td><td>압류및추심</td><td>{detail}</td><td>{req}</td></tr></table>
 <h4>제3채무자</h4>
-<table><tr><th>제3채무자명</th><th>압류구분</th><th>송달주소</th></tr>{thirds}</table>
+<table><tr><th>제3채무자명</th><th>압류구분</th><th>송달주소</th><th><input type="checkbox" checked> 안분비율</th><th><input type="checkbox"> 안분금액</th></tr>{thirds}</table>
 <h4>첨부파일</h4>
 <table id="files"><tr><th>파일구분</th><th>파일명</th><th></th><th></th></tr>{files}</table>
 </body></html>"""
+
+
+REAL_HEAD_OLD = '<tr><th>제3채무자명</th><th>압류구분</th><th>송달주소</th>'
+REAL_HEAD = '<tr><th>선택</th><th>제3채무자명</th><th>압류구분</th><th>대표자송달주소</th>'
+REAL_JS = """<button type="button" id="save3" onclick="save3()">제3채무자 저장</button>
+<script>
+function save3() {
+  const rows = [...document.querySelectorAll('tr[data-i]')].filter(tr => tr.querySelector('.sel').checked).map(tr => {
+    const n = [...tr.querySelectorAll('td.nm input:not([aria-hidden])')].map(i => i.value);
+    const a = [...tr.querySelectorAll('td.ad input')].map(i => i.value);
+    const kd = tr.querySelector('td.kd select'), am = tr.querySelector('td.am input');
+    return {i: +tr.dataset.i, name: n[0], sogwan: n.length > 1 ? n[n.length - 1] : '', rep: a[0], addr: a[a.length - 1],
+            kind: kd ? kd.value : null, amt: am ? am.value : null};
+  });
+  if (!rows.length) { alert('저장할 제3채무자를 선택하세요'); return; }
+  fetch('/save3?key=' + KEY, {method: 'POST', body: JSON.stringify(rows)}).then(r => r.text()).then(t => { alert(t); location.reload(); });
+}
+function save1() {
+  if (!confirm('수정하시겠습니까?')) return;
+  const v = {barcode: document.getElementById('f_bc').value, court: document.getElementById('f_court').value, detail: document.getElementById('f_detail').value};
+  fetch('/save1?key=' + KEY, {method: 'POST', body: JSON.stringify(v)}).then(r => r.text()).then(t => { alert(t); location.reload(); });
+}
+</script>"""
+
+
+def _real_row(i, n, k, a, rep, r, m):
+    nm, _, sg = n.partition("|")
+    E = html.escape
+    sog = (f'<div role="combobox" class="MuiSelect-select" aria-haspopup="listbox">직접입력</div>'
+           f'<input aria-hidden="true" tabindex="-1" class="MuiSelect-nativeInput" value="직접입력"><input value="{E(sg)}">') if sg else ""
+    kinds = "".join(f'<option{" selected" if x == k else ""}>{x}</option>' for x in ("예금", "보험", "증권", "세무서", "가맹점"))
+    return (f'<tr data-i="{i}"><td><input type="checkbox" class="sel"></td><td class="nm"><input value="{E(nm)}">{sog}</td>'
+            f'<td class="kd"><select>{kinds}</select></td>'
+            f'<td class="ad"><input value="{E(rep)}"><input value="{E(a)}"></td><td><input value="{r}"></td><td class="am"><input value="{m:,}"></td></tr>')
 
 
 def page(key):
     c = dict(CASES[key])
     c.setdefault("dkey", f"D{int(key) * 7 % 100000:06d}")  # 지어낸 채무자키
     e = {k: html.escape(v) if isinstance(v, str) else v for k, v in c.items()}
-    thirds = "".join(f"<tr><td>{html.escape(n)}</td><td>{k}</td><td>{html.escape(a)}</td></tr>" for n, k, a in c["thirds"])
+    # 안분: 비율은 똑같이 나누고 금액은 총청구금액을 비율로 나눈 뒤 끝 줄에 나머지 (합계 = 총청구금액). apportion_off 면 1원 틀리게
+    tot, n3 = _num(c["total"]), len(c["thirds"])
+    ratios = [100 // n3] * (n3 - 1) + [100 - 100 // n3 * (n3 - 1)]
+    amts = [tot * r // 100 for r in ratios[:-1]]
+    amts.append(tot - sum(amts) + c.get("apportion_off", 0))
+    if c.get("amts"):
+        amts = list(c["amts"])
+    thirds = "".join(f"<tr><td>{html.escape(n)}</td><td>{k}</td><td>{html.escape(a)}</td><td><input value=\"{r}\"></td><td>{m:,}</td></tr>"
+                     for (n, k, a), r, m in zip(c["thirds"], ratios, amts))
+    if c.get("real3"):
+        thirds = "".join(_real_row(i, n, k, a, (c.get("reps") or [""] * n3)[i], r, m)
+                         for i, ((n, k, a), r, m) in enumerate(zip(c["thirds"], ratios, amts)))
     files = [("초본", f"{key}_초본.pdf", f"/f/{key}/chobon"), ("정본", f"{key}_정본.pdf", f"/f/{key}/jeongbon")]
-    for i, (n, _, _) in enumerate(dict.fromkeys(c["thirds"])):
+    for i, (n, _, _) in enumerate(t for t in dict.fromkeys(c["thirds"]) if not t[0].startswith("대한민국")):
         files.append(("법인등기부", f"{n}.pdf", f"/f/{key}/reg{i}"))
     rows = "".join(
         f"<tr><td><select><option>기타</option><option selected>{k}</option></select></td><td>{html.escape(fn)}</td>"
@@ -246,10 +329,22 @@ def page(key):
         f"<td><button onclick=\"window.open('{u}','pv','width=600,height=700')\">미리보기(팝업)</button></td></tr>"
         for k, fn, u in files)
     docopt = f"<option selected>{e['doc']}</option>" if c["doc"] else ""
-    return PAGE.format(key=key, thirds=thirds, files=rows, docopt=docopt, **{k: v for k, v in e.items() if k != "thirds"})
+    out = PAGE.format(key=key, thirds=thirds, files=rows, docopt=docopt, **{k: v for k, v in e.items() if k != "thirds" and k != "reps"})
+    if c.get("real3"):
+        out = out.replace(REAL_HEAD_OLD, REAL_HEAD).replace("</body>", REAL_JS.replace("KEY", repr(key)) + "</body>")
+        courts = ["서울중앙지방법원", "서울남부지방법원", "대구지방법원", "대구지방법원 서부지원", "부산지방법원"]
+        out = out.replace(f'<th>위변조바코드</th><td><input value="{e["barcode"]}">', f'<th>위변조바코드</th><td><input id="f_bc" value="{e["barcode"]}">')
+        out = out.replace(f'<th>관할법원</th><td><input value="{e["court"]}"></td>',
+                          '<th>관할법원</th><td><select id="f_court">' + "".join(f'<option{" selected" if x == c["court"] else ""}>{x}</option>' for x in courts) + '</select></td>')
+        details = ["예금", "보험", "세무서", "예금+세무서", "예금+보험", "예금+보험+세무서", "가맹점"]
+        out = out.replace(f'<select><option>법원</option><option selected>{e["detail"]}</option></select>',
+                          '<select id="f_detail">' + "".join(f'<option{" selected" if x == c["detail"] else ""}>{x}</option>' for x in details) + '</select>')
+        out = out.replace("<h4>법조치내역</h4>", '<button type="button" onclick="save1()">압류및추심 수정</button>\n<h4>법조치내역</h4>')
+    return out
 
 
 LOGIN = {"on": False}
+MIXED = {}   # 법조치키 → 채권(A·B…) — 주소에 bk 가 있을 때만 봄
 
 
 class H(BaseHTTPRequestHandler):
@@ -271,11 +366,29 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/login":   # 시험: /login?on=1 이면 모든 화면이 로그인 화면 (로그인 풀림 흉내)
             LOGIN["on"] = q.get("on", ["0"])[0] == "1"
             return self._send(b"ok", "text/plain")
+        if u.path == "/":   # 처음 주소: 로그인 전이면 로그인 화면 (브라우저 자동완성 흉내로 값이 미리 들어 있음)
+            if LOGIN.get("home"):
+                return self._send("<html><body><h3>대시보드</h3><p>로그인됨</p></body></html>".encode(), "text/html; charset=utf-8")
+            return self._send(("<html><body><h3>관리 사이트</h3><form onsubmit='return false'><input name=id value=tester>"
+                               "<input type=password name=pw value=x><button type=button onclick=\"fetch('/dologin').then(()=>location.reload())\">로그인</button>"
+                               "</form></body></html>").encode(), "text/html; charset=utf-8")
+        if u.path == "/dologin":
+            LOGIN["home"] = True
+            return self._send(b"ok", "text/plain")
+        if u.path == "/logout":
+            LOGIN["home"] = False
+            return self._send(b"ok", "text/plain")
         if u.path == "/case" and LOGIN["on"]:
             return self._send("<html><body><h3>관리 사이트 로그인</h3><input name=id><input type=password name=pw></body></html>".encode(),
                               "text/html; charset=utf-8")
+        if u.path == "/mixed":   # 시험: /mixed?key=1002&bk=B → 그 건은 B 채권에만 있음 (섞인 리스트)
+            MIXED[q["key"][0]] = q["bk"][0]
+            return self._send(b"ok", "text/plain")
         if u.path == "/case":
             key = q.get("key", ["1001"])[0]
+            bk = q.get("bk", [None])[0]
+            if bk and MIXED.get(key, "A") != bk:   # 이 채권에 없는 건 (실제 관리 사이트 모양은 모름 — 빈 화면으로 흉내)
+                return self._send("<html><body><h3>조회된 자료가 없습니다</h3></body></html>".encode(), "text/html; charset=utf-8")
             return self._send(page(key).encode(), "text/html; charset=utf-8")
         if u.path.startswith("/f/"):
             _, _, key, what = u.path.split("/")
@@ -296,6 +409,42 @@ class H(BaseHTTPRequestHandler):
             return self._send(data, "application/pdf")
         self.send_error(404)
 
+
+def _save3(self):
+    import json
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+    key = q.get("key", [""])[0]
+    rows = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"[]")
+    c = CASES[key]
+    th, reps = list(c["thirds"]), list(c.get("reps") or [""] * len(c["thirds"]))
+    tot, n3 = _num(c["total"]), len(th)
+    if not c.get("amts"):
+        ratios = [100 // n3] * (n3 - 1) + [100 - 100 // n3 * (n3 - 1)]
+        amts = [tot * x // 100 for x in ratios[:-1]]
+        amts.append(tot - sum(amts) + c.get("apportion_off", 0))
+        c["amts"] = amts
+    for r in rows:
+        i = r["i"]
+        th[i] = ((r["name"] + ("|" + r["sogwan"] if r["sogwan"] else "")), r.get("kind") or th[i][1], r["addr"])
+        reps[i] = r["rep"]
+        if r.get("amt"):
+            c["amts"][i] = _num(r["amt"])
+    c["thirds"], c["reps"] = th, reps
+    SAVES.append((key, rows))
+    self._send("저장되었습니다".encode(), "text/plain; charset=utf-8")
+
+
+def _save1(self):
+    import json
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+    v = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+    c = CASES[q.get("key", [""])[0]]
+    c["barcode"], c["court"], c["detail"] = v["barcode"], v["court"], v["detail"]
+    self._send("수정되었습니다".encode(), "text/plain; charset=utf-8")
+
+
+H.do_POST = lambda self: _save3(self) if self.path.startswith("/save3") else _save1(self) if self.path.startswith("/save1") else self.send_error(404)
+SAVES = []
 
 SCANNED_CACHE = {}
 

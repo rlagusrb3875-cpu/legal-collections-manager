@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE / "core"))
 import portal as H  # noqa: E402
 import listfile  # noqa: E402
 from vault import Vault  # noqa: E402
+from workdb import WorkDB, DONE as WORK_DONE  # noqa: E402
 
 APP_NAME = "지급명령 업로드"
 VERSION = "1.0.5"
@@ -66,6 +67,7 @@ DEFAULTS = {
     "browser_path": "",
     "login_url": "https://crm1101.example.com/",
     "theme": "light",
+    "staff_col": "",            # 분석: 담당자 칸 이름 (비면 「담당자」·「계좌담당자」 처럼 「담당」이 든 칸을 자동으로)
 }
 
 
@@ -115,6 +117,13 @@ class Bridge:
         self._ask_ans = None
         self.msgs = []            # 화면 아래 알림 [(시각, 글, 종류)]
         self.hub = None           # 통합(법조치 자동화)에서: 채권·브라우저·한 번에 한 일
+        self.work = WorkDB(DATA / "작업원장.db")   # 날짜를 넘어 쌓이는 작업 기록 → 분석 화면
+        if not self.work.meta("backfilled"):
+            try:
+                n = self.work.backfill(self.cfg["work_dir"], listfile.split_info)
+                self.work.meta("backfilled", n)
+            except Exception:
+                self._err("작업원장 채우기")
 
     # ------------------------------------------------------------ 공통
     def _load_cfg(self):
@@ -145,6 +154,26 @@ class Bridge:
     def _prof(self):
         ps = self.cfg["profiles"]
         return ps[min(max(int(self.cfg.get("prof_i") or 0), 0), len(ps) - 1)]
+
+    def _other_book_hint(self, r, e):
+        """법조치 화면이 안 열려 실패한 건: 다른 채권 건인지 열어 보고 실패 이유에 적음 (리스트에 채권이 섞인 경우)
+        지급명령은 파일을 올리는 일이라 다른 채권으로 저절로 올리지는 않음 — 채권을 바꿔 그 건만 다시"""
+        if not self.hub or "파일 영역" not in str(e) or len(self.hub.cfg.get("books") or []) < 2:
+            return
+        try:
+            p = self.hub.probe(r["lk"], r["dk"])
+        except Exception:
+            return
+        if p.get("ok") is None or p["ok"] == self.hub.cfg.get("book_i"):
+            return
+        name = self.hub.cfg["books"][p["ok"]]["name"]
+        hint = f"이 건은 「{name}」에서 열림 (리스트에 채권이 섞임) — 채권을 바꿔 이 건만 다시 하세요"
+        self._log(r, "→ " + hint)
+        for s in ("u", "n", "k"):
+            if r[s]["st"] in ("skip", "fail") and str(e) in (r[s].get("why") or ""):
+                self._set(r, s, **dict(r[s], why=f"{r[s]['why']} · {hint}"))
+                break
+        r["other_book"] = name
 
     def _day_dir(self):
         return Path(self.cfg["work_dir"]) / dt.date.today().isoformat()
@@ -605,6 +634,7 @@ class Bridge:
                     self._bump()
                     cfg["prof"] = self._prof()   # 자동 판별로 채권이 바뀌었을 수 있음
                     self._one(w, r, cfg, tab, test)
+                    self._record(r)
                     while r.pop("_login", False) and self.hub and not self.run["stop"]:
                         # 로그인이 풀림: 멈추고 기다렸다가, 로그인되면 그 건을 처음부터 다시
                         tab.update(step="로그인 기다림")
@@ -623,6 +653,7 @@ class Bridge:
                                 r[s_] = dict(ST_WAIT)
                         self._log(r, "다시 로그인됨 — 이 건 처음부터 다시")
                         self._one(w, r, cfg, tab, test)
+                        self._record(r)
                     if cfg.get("gap"):
                         time.sleep(float(cfg["gap"]))
             except _Stopped:
@@ -656,6 +687,8 @@ class Bridge:
                             r[s] = dict(ST_WAIT)
                 self.run.update({"running": False, "paused": False, "ask": None, "done_at": time.time(),
                                  "tabs": []})
+            for r in list(todo) + [x for x in self.rows if x.get("x")]:   # 대상 아님·중복 제외도 그날 기록으로
+                self._record(r)
             try:
                 path = self.export_results()
                 self.run["result"] = path
@@ -664,6 +697,60 @@ class Bridge:
                 self._err("export")
                 self._msg(f"결과 엑셀을 저장하지 못함: {ex}", "fail")
             self._bump()
+
+    def _record(self, r):
+        """작업 원장에 이 건 한 줄 (같은 날 같은 법조치키는 덮어씀). 손대지 않은 건(대기·준비됨)은 적지 않음"""
+        st = status_of(r)
+        if st in ("wait", "ready", "run"):
+            return
+        try:
+            docs = (3 - len(r.get("rev") or [])) if r["u"]["st"] == "ok" else 0
+            self.work.put({"day": dt.date.today().isoformat(), "lk": r["lk"], "dk": r["dk"], "st": st,
+                           "info": r.get("info") or "", "co": r.get("co") or "", "rd": r.get("rd") or "",
+                           "appr": r.get("appr") or "", "amt": r.get("amt"), "book": self._prof().get("name", ""),
+                           "docs": docs, "sec": (r.get("t") or {}).get("all"), "who": _who(),
+                           "at": time.strftime("%Y-%m-%d %H:%M:%S"), "raw": r.get("raw") or {}, "src": "app"})
+        except Exception:
+            self._err("작업원장 적기")
+
+    # ------------------------------------------------------------ 분석 (작업량 일·주·월 · 칸별)
+    def stats_data(self, start=None, end=None):
+        """분석 화면 원자료 — 원장 줄 그대로 (모으기는 화면에서: 단위·분류 칸을 바꿀 때마다 다시 부르지 않게)"""
+        rows = self.work.rows(start, end)
+        cols = {}
+        for r in rows:
+            for k, v in (r.get("raw") or {}).items():
+                if v not in (None, ""):
+                    cols.setdefault(k, set()).add(v)
+        # 나눠 볼 만한 칸: 값 종류가 2개 이상, 건수의 절반 이하 (법조치키처럼 건마다 다른 칸은 뺌)
+        n = max(1, len(rows))
+        pick = [k for k, vs in cols.items() if 1 <= len(vs) <= max(30, n // 2) and k not in ("법조치키", "채무자키")]
+        return {"rows": rows, "cols": pick, "all_cols": sorted(cols), "first": rows[0]["day"] if rows else None,
+                "last": rows[-1]["day"] if rows else None, "done": list(WORK_DONE)}
+
+    def stats_export(self, title, head, body):
+        """분석 화면에서 지금 보는 표를 엑셀로 (그날 작업 폴더)"""
+        import openpyxl
+        from openpyxl.styles import Font
+        d = self._day_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / f"분석_{time.strftime('%H%M%S')}.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "분석"
+        ws.append([title])
+        ws["A1"].font = Font(bold=True)
+        ws.append(head)
+        for c in ws[2]:
+            c.font = Font(bold=True)
+        for row in body:
+            ws.append(row)
+        ws.freeze_panes = "B3"
+        for i in range(len(head)):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width = 22 if i == 0 else 12
+        wb.save(path)
+        self.open_path(path)
+        return str(path)
 
     def _set(self, r, step, **st):
         r[step] = st
@@ -771,10 +858,10 @@ class Bridge:
                 self._set(r, "k", st="ok")
                 self._log(r, "④ 채권계산서 올림" + took("k", t0))
             if cfg.get("verify"):
-                missing = w.verify(r, [up[s] for s in ("n", "c", "k")])
+                missing = w.verify(r, [up[s] for s in ("n", "c", "k")], {up[s]: gub[s] for s in ("n", "c", "k") if s not in pre})
                 if missing:
-                    raise H.StepError(f"[저장] 뒤 다시 열어 보니 {', '.join(missing)} 가 없음", "fail")
-                self._log(r, "⑤ 다시 열어 세 파일이 목록에 있는 것 확인")
+                    raise H.StepError(f"[저장] 뒤 다시 열어 보니 {', '.join(missing)} 가 없거나 다름", "fail")
+                self._log(r, "⑤ 다시 열어 세 파일이 목록에 있고 파일구분이 맞는 것 확인")
             self._set(r, "u", st="ok", why=("수기검수: " + ", ".join(up[s] for s in pre) + " 는 이미 있어 건너뜀") if pre else "")
             self.err_streak = 0
         except H.StepError as e:
@@ -788,6 +875,7 @@ class Bridge:
                 self.run["stop"] = True
             else:
                 self.err_streak += 1
+                self._other_book_hint(r, e)
         except _Stopped:
             raise
         except Exception as ex:
@@ -902,6 +990,14 @@ class Bridge:
 
 class _Stopped(Exception):
     pass
+
+
+def _who():
+    try:
+        import getpass
+        return getpass.getuser()
+    except Exception:
+        return ""
 
 
 def _dur(sec):

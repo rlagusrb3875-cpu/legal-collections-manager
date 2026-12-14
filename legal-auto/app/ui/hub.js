@@ -92,7 +92,9 @@ async function setBook(i) {
   const r = await api('hub.set_book', {i});
   HUB.cfg.books = r.books; HUB.cfg.book_i = r.book_i;
   renderBooks(); refreshFrames();
-  toast(`채권 「${r.books[r.book_i].name}」 — 두 일 모두 이 주소로 엽니다`);
+  const b = r.books[r.book_i];
+  toast(HUB.cfg.book_open !== false ? `채권 「${b.name}」 — 작업용 브라우저에 ${homeOf(b)} 을 열고 로그인 단추를 누릅니다` : `채권 「${b.name}」 — 두 일 모두 이 주소로 엽니다`);
+  setTimeout(tick, 1500);
 }
 window.hubSetBook = i => setBook(i);
 window.hubOpenBooks = () => { goView('settings'); setTimeout(() => { const c = $('#addCode'); c && c.focus(); $('#setBooks').scrollIntoView({block: 'start'}); }, 60); };
@@ -119,6 +121,7 @@ function renderBookCard() {
   $('#homeCode').onkeydown = e => { if (e.key === 'Enter') $('#homeAdd').click(); };
 }
 const hostOf = u => { try { return new URL(u.replace(/\{[^}]+\}/g, 'x')).host; } catch (e) { return u; } };
+const homeOf = b => (b.login || '').trim() || (() => { try { const u = new URL(b.tpl.replace(/\{[^}]+\}/g, 'x')); return `${u.protocol}//${u.host}/`; } catch (e) { return ''; } })();
 const LOCK_SVG = '<svg viewBox="0 0 12 12"><rect x="2" y="5.5" width="8" height="5.5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg>';
 function renderBookSet() {
   const c = HUB.cfg, ro = lockOpen ? '' : 'readonly';
@@ -126,9 +129,10 @@ function renderBookSet() {
   $('#setBooks').innerHTML = `<h2>채권 <span class="muted">원래 신청 리스트의 법조치키·채무자키를 이 주소에 넣어 엽니다 · 두 일이 같이 씀</span>
       <span style="margin-left:auto" class="row"><span class="lock ${lockOpen ? 'open' : ''}">${LOCK_SVG}${lockOpen ? '주소 고치는 중' : '주소 잠김'}</span>
       <button type="button" class="btn sm" id="lockBtn">${lockOpen ? '다 고침 (잠그기)' : '주소 고치기'}</button></span></h2>
-    <div style="overflow:auto"><table class="btbl"><thead><tr><th style="width:150px">이름</th><th>법조치 화면 주소 <span class="muted">(압류추심·지급명령)</span></th><th>이미지 화면 주소 <span class="muted">(지급명령 통지서)</span></th><th style="width:150px"></th></tr></thead><tbody>
+    <div style="overflow:auto"><table class="btbl"><thead><tr><th style="width:150px">이름</th><th style="width:230px">처음 주소 <span class="muted">(로그인 화면 · 비우면 법조치 주소 앞부분)</span></th><th>법조치 화면 주소 <span class="muted">(압류추심·지급명령)</span></th><th>이미지 화면 주소 <span class="muted">(지급명령 통지서)</span></th><th style="width:150px"></th></tr></thead><tbody>
     ${c.books.map((b, i) => `<tr class="${i === c.book_i ? 'cur' : ''}">
       <td><input class="inp" data-bi="${i}" data-bf="name" value="${esc(b.name)}" ${ro}></td>
+      <td class="u"><input class="inp mono" data-bi="${i}" data-bf="login" value="${esc(b.login || '')}" placeholder="${esc(homeOf(Object.assign({}, b, {login: ''})))}" ${ro} spellcheck="false"></td>
       <td class="u"><textarea class="inp" rows="2" data-bi="${i}" data-bf="tpl" ${ro} spellcheck="false">${esc(b.tpl)}</textarea></td>
       <td class="u"><textarea class="inp" rows="2" data-bi="${i}" data-bf="img" ${ro} spellcheck="false" placeholder="(지급명령 통지서 받을 때만 씀)">${esc(b.img || '')}</textarea></td>
       <td><div class="row">${i === c.book_i ? '<b style="color:var(--blue)">● 지금 채권</b>' : `<button type="button" class="btn sm" data-use="${i}">이 채권 쓰기</button>`}
@@ -182,11 +186,24 @@ const nextList = items => {
   }).join('')}</ol>`;
 };
 const rough = o => o && o.rough ? ' <small class="rough">(처음이라 대략)</small>' : '';
+// 압류추심 진행 현황: 지금 건(단계·몇 초째) · 방금 끝난 건 · 단계별 평균 — 검수 화면에 가지 않아도 보이게
+const ST_CLS = {'정상': 'ok', '불일치': 'ng', '확인필요': 'chk', '오류': 'ng'};
+function szLive(s) {
+  const cur = Array.isArray(s.cur) ? s.cur : (s.cur ? [s.cur] : []), rec = s.recent || [], avg = s.stage_avg || {};
+  if (!cur.length && !rec.length) return '';
+  const order = ['화면', '초본', '정본', 'OCR 다시 보기', '제3채무자·등기부'];
+  const parts = order.filter(k => avg[k] != null).map(k => `${k} ${avg[k]}초`);
+  return `<div class="live">
+    ${cur.map((c, k) => `<div class="now"><i class="dot"></i>${cur.length > 1 ? `<small class="tab">탭${k + 1}</small>` : ''}<b>${esc(c.key)}</b> <span>${c.i} / ${s.of}번째 · ${esc(c.stage || '여는 중')} · ${dur(c.sec)}째</span></div>`).join('')}
+    ${rec.length ? `<ul class="rec">${rec.map(x => `<li><b>${esc(x.key)}</b><span class="st ${ST_CLS[x.status] || ''}">${esc(x.status)}</span><em>${esc(x.issue || '')}</em><small>${dur(x.sec)}</small></li>`).join('')}</ul>` : ''}
+    ${parts.length ? `<div class="stg">단계별 평균 · ${parts.join(' · ')}</div>` : ''}
+  </div>`;
+}
 function renderHome() {
   if (!H) return;
   const d = new Date(); $('#today').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})`;
   const s = H.sz || {}, p = H.po || {}, sl = s.list || {};
-  const stz = H.login.app === 'sz' ? ['wait', '로그인 기다림'] : s.running ? ['run', '검수 중'] : H.queued && H.queued.app === 'sz' ? ['wait', '대기 (이어서 시작)'] : s.n ? ['', '끝남' + (s.at ? ' · ' + s.at.slice(11, 16) : '')] : ['', '준비'];
+  const stz = H.login.app === 'sz' ? ['wait', '로그인 기다림'] : s.running ? ['run', s.kind === 'fix' ? '전산 고치는 중' : '검수 중' + (s.tabs > 1 ? ` · 탭 ${s.tabs}개` : '')] : H.queued && H.queued.app === 'sz' ? ['wait', '대기 (이어서 시작)'] : s.n ? ['', '끝남' + (s.at ? ' · ' + s.at.slice(11, 16) : '')] : ['', '준비'];
   const sLine = s.running ? `${s.done} / ${s.of}건 · 경과 <b>${dur(s.elapsed)}</b>` + (s.avg ? ` · 건당 <b>${dur(s.avg)}</b>` : '') + (s.eta ? ` · 남은 예상 <b>${dur(s.eta)}</b> (${endAt(s.eta)}쯤 끝)${rough(s)}` : '')
     : s.n ? `⏱ 걸린 시간 <b>${dur(s.total_sec)}</b> · 건당 <b>${dur(s.avg)}</b>` : (sl.todo ? `목록 ${sl.todo}건 준비됨` + (sl.eta ? ` · 예상 약 <b>${dur(sl.eta)}</b>${rough(sl)}` : '') : '신청 리스트를 넣으면 시작');
   $('#cSz').innerHTML = `<div class="jh"><b>압류추심 검수</b><span class="st ${stz[0]}">${stz[1]}</span></div>
@@ -194,6 +211,7 @@ function renderHome() {
     <div class="nums"><div><span>검수</span><b>${s.n || 0}</b></div><div class="ok"><span>일치</span><b>${s.ok || 0}</b></div><div class="ng"><span>불일치</span><b>${s.ng || 0}</b></div><div class="chk"><span>확인필요</span><b>${s.chk || 0}</b></div></div>
     ${s.running ? `<div class="bar"><i style="width:${s.of ? Math.min(100, s.done / s.of * 100) : 0}%"></i></div>` : ''}
     <div class="tline">${sLine}</div>
+    ${szLive(s)}
     ${sl.name ? `<div class="lst">목록: ${esc(sl.name)} · 이번에 ${sl.todo}건${sl.na ? ` · 대상 아님 ${sl.na}` : ''}${sl.ok && sl.skip_ok ? ` · 이미 정상 ${sl.ok} 건너뜀` : ''}</div>` : ''}
     ${nextList([
       [H.browser ? 'ok' : '', '작업용 브라우저', H.browser ? '연결됨 — 관리 사이트에 로그인돼 있어야 합니다' : '왼쪽 아래 [작업용 브라우저 열기] → 관리 사이트 로그인', ''],

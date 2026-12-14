@@ -44,7 +44,7 @@ class SiteError(Exception):
 
 
 def _ssl_context():
-    # 회사 PC 의 보안 인증서까지 믿도록 운영체제 인증서 저장소를 쓴다
+    # PC 의 보안 인증서까지 믿도록 운영체제 인증서 저장소를 쓴다
     try:
         import truststore
         return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)

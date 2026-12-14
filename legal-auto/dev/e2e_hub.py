@@ -31,7 +31,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 (TMP / "sz" / "config.json").write_text(json.dumps({"background_window": False, "batch_page_timeout": 8}), encoding="utf-8")
 hub_json = {"books": [{"name": "틀린 채권", "code": "", "tpl": BASE + "/nothing?key={법조치키}&ck={채무자키}", "img": ""},
                       {"name": "시험 채권", "code": "", "tpl": BASE + "/case?key={법조치키}&ck={채무자키}", "img": ""}],
-            "book_i": 0, "cdp_port": CDP, "login_url": ""}
+            "book_i": 0, "cdp_port": CDP, "login_url": "", "seeded": ["가온"]}
 (TMP / "local" / "LegalAuto").mkdir(parents=True)
 (TMP / "local" / "LegalAuto" / "hub.json").write_text(json.dumps(hub_json, ensure_ascii=False), encoding="utf-8")
 sys.path[:0] = [str(ROOT / "app"), str(ROOT / "app" / "core"), str(ROOT / "dev")]
@@ -93,7 +93,7 @@ try:
     v = sz.load_list(str(raw))
     chk("결재상태 반려 1건 뺌 · 채무자키 없음 1 · 중복 1", v["na"] == 1 and v["skipped"] == 1 and v["dups"] == 1 and v["count"] == 2, v)
     chk("미리보기 2줄 (법조치키·채무자키·주소)", [p["key"] for p in v["preview"]] == ["1001", "1002"] and v["preview"][0]["dkey"] == "5512031")
-    chk("처음엔 건당 35초로 대략 (원장 비어 있음)", v["rough"] and v["eta"] == 35 * v["todo"], (v["eta"], v["todo"]))
+    chk("처음엔 건당 35초로 대략, 탭 수로 나눔 (원장 비어 있음)", v["rough"] and v["eta"] == round(35 * v["todo"] / v["tabs"]), (v["eta"], v["todo"], v["tabs"]))
 
     # 2) 틀린 채권으로 시작 → 첫 건을 열어 보고 맞는 채권으로
     chk("시작 전 채권 = 틀린 채권", hub.book()["name"] == "틀린 채권")

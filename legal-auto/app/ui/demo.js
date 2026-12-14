@@ -5,7 +5,10 @@
   const SCENES = [
     ['평소', null],
     ['처음 돌릴 때 (기록 없음)', d => { Object.assign(d.sz.list, {rough: true, avg: 35, eta: 35 * (d.sz.list.todo || 7)}); Object.assign(d.po, {todo: 10, rough: true, avg: 30, eta: 300, c_chk: 0}); }],
-    ['압류추심 도는 중', d => { d.running = 'sz'; Object.assign(d.sz, {running: true, rough: false, done: 3, of: 7, n: 3, ok: 2, chk: 1, elapsed: 104, avg: 35, eta: 140}); }],
+    ['압류추심 도는 중', d => { d.running = 'sz'; Object.assign(d.sz, {running: true, rough: false, done: 3, of: 7, n: 3, ok: 2, chk: 1, elapsed: 104, avg: 35, eta: 140,
+      tabs: 3, cur: [{key: '168557', i: 4, stage: '정본', sec: 12}, {key: '168558', i: 5, stage: '초본', sec: 7}, {key: '168559', i: 6, stage: '화면', sec: 2}],
+      recent: [{key: '168556', status: '불일치', sec: 41, issue: '10. 제3채무자 기재 오류'}, {key: '168555', status: '정상', sec: 33, issue: ''}, {key: '168554', status: '정상', sec: 30, issue: ''}],
+      stage_avg: {'화면': 3.1, '초본': 6.4, '정본': 14.2, '제3채무자·등기부': 8.8}}); }],
     ['지급명령 도는 중', d => { d.running = 'po'; Object.assign(d.po, {running: true, rough: false, n: 120, left: 73, elapsed: 1690, avg: 36, eta: 2630, tabs: 2, ran: true, cnt: {done: 44, rev: 2, fail: 1}}); }],
     ['로그인 풀림', d => { d.running = 'sz'; d.login = {app: 'sz', since: '14:02'}; Object.assign(d.sz, {running: true, rough: false, done: 3, of: 7, n: 3, ok: 2, chk: 1, elapsed: 104, avg: 35, eta: 140}); }],
     ['끝까지 다 함', d => { Object.assign(d.sz, {n: 7, ok: 5, ng: 1, chk: 1, total_sec: 251, avg: 35.9, at: '2026-12-05 14:20'}); Object.assign(d.po, {ran: true, n: 12, left: 0, avg: 34, c_chk: 0, cnt: {done: 9, rev: 1, na: 2}}); d.browser = true; }],

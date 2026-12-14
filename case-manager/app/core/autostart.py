@@ -30,7 +30,7 @@ def status():
     exe = target()
     if not WIN or not exe:
         return {"supported": False, "on": False, "path": exe,
-                "why": "회사 PC(Windows)에서 프로그램(exe)으로 실행할 때 쓸 수 있어요"}
+                "why": "Windows PC에서 프로그램(exe)으로 실행할 때 쓸 수 있어요"}
     cur = _read()
     return {"supported": True, "on": bool(cur) and os.path.normcase(exe) in os.path.normcase(cur), "path": exe,
             "other": bool(cur) and os.path.normcase(exe) not in os.path.normcase(cur)}

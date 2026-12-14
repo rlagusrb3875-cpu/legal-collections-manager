@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import traceback
 import unicodedata
@@ -77,9 +78,15 @@ DEFAULT_CONFIG = {
     "request_date_header": "승인요청일",  # 이자 종료일과 비교할 열 머리글
     "download_dir": "~/Downloads",
     "stale_minutes": 60,
-    "partial_claim_threshold": 500000,  # 신청합계와 총청구금액 차이가 이 금액 이상이면 '일부금 청구 필요건'
+    # 일부금 청구 기준: 차이 = 정본 기준 계산 총액(승인요청일까지) − 채권잔액(신청합계)
+    "partial_gap": 1000000,             # 차이가 이 금액 이상이면 일부금 청구가 기본
+    "partial_small_balance": 2000000,   # 채권잔액이 이 금액 이하면
+    "partial_small_gap": 500000,        #   차이가 이 금액만 넘어도 일부금 청구
     "batch_page_timeout": 40,  # 일괄: 한 건 화면이 뜰 때까지 최대 대기(초)
+    "mixed_books": True,       # 한 리스트에 채권이 섞였을 때: 목록 채권에서 안 열리는 건은 다른 채권으로 열어 봄 (그 채권 양식으로 검수)
+    "mixed_probe_sec": 15,     # 다른 채권으로 열어 볼 때 채권마다 기다리는 초
     "batch_pause_sec": 0,      # 일괄: 건 사이 쉬는 시간(초). 전산에 부담이 되면 1~2 로
+    "batch_tabs": 3,           # 일괄: 동시에 여는 전산 탭 수 (1~4). 탭마다 남은 건 중 맨 앞 건을 가져감
     "browser_path": "",        # 크롬/엣지 경로 (비우면 자동 탐색)
     "login_url": "",           # [브라우저 열기] 시 처음 열 전산 주소
     # 원래 신청 리스트(URL 칸 없이 법조치키·채무자키만)를 넣으면 이 주소 틀로 법조치 화면 주소를 만든다
@@ -90,19 +97,69 @@ DEFAULT_CONFIG = {
     "case_url_i": 0,
     "appr": "승인요청",   # 신청 리스트에 「결재상태」 칸이 있으면 이 값인 건만 검수 (빈칸이면 거르지 않음)
     "address_similarity": 0.85,
-    "ocr_engine": "auto",  # auto(windows→paddle→tesseract) | windows | paddle | tesseract
+    "ocr_engine": "auto",  # auto(rapid→windows→paddle→tesseract) | rapid | windows | paddle | tesseract
+    "ocr_min_score": 0.90,   # OCR 이 이 신뢰도보다 낮게 읽은 핵심 값(성명·주민번호·바코드·금액)은 다시 읽어 대조하고, 못 맞추면 확인필요
+    "ocr_crosscheck": True,  # 의심 값은 그 줄만 확대해 RapidOCR · Windows OCR 로 한 번 더 읽어 대조
+    "ocr_majority": True,    # 세 번 읽어(처음 · RapidOCR 다시 · Windows OCR) 두 번 같으면 일치로 봄 (현업 확인: 둘 중 하나만 틀리는 일이 많음)
     "ocr_min_text_chars": 30,
     "min_hangul_chars": 30,  # 페이지 글자층에 한글이 이보다 적으면 그 페이지는 OCR
     "ocr_dpi": 300,
     "ocr_threshold": 170,  # 이보다 밝은 픽셀(배경 무늬)은 흰색 처리. 0 이면 끔 (글자가 옅은 스캔은 자동으로 높여 글자를 살림)
     "ocr_retry": True,
+    "retry_pages_only": True,  # 다시 읽기는 값이 있던 쪽만 (속도). OCR 시험 96칸 오기 288개 놓침 0 · 정확도 같음 확인(12-10) → v3.7.1 부터 켬. 끄면 예전처럼 모든 쪽
     "ocr_deskew": True,    # 기울어진 스캔을 OCR 전에 바로 세우기
     "registry_exclude": [],  # 등기부 검수에서 뺄 제3채무자명 (예: "국민은행") — 첨부·열림·발급일 검사를 하지 않음     # 흐린 스캔: 값을 못 찾거나 전산 값이 안 보이면 다른 전처리(선명·적응 이진화)로 다시 읽기
     "tesseract_cmd": "C:/Program Files/Tesseract-OCR/tesseract.exe",
     # 관할표는 프로그램에 전국 표가 내장됨. 여기에는 변경·누락분만 추가 (예: "경기 화성시": "수원지방법원")
     "court_map": {
     },
+    # 채권별 검수 양식 — 채권 이름(또는 "기본") → 양식. 비운 칸은 「기본」을 따름. {세무서} · {공소청} 자리에 이름이 들어감.
+    # tax_name: 세무서 제3채무자명 / tax_sogwan: 소관 칸 (비우면 보지 않음) / pros_name: 공소청 제3채무자명. 여러 양식 허용은 " / " 로 나눔
+    "book_forms": {},
 }
+DEFAULT_FORM = {"tax_name": "대한민국(소관:{세무서}) / 대한민국({세무서})", "tax_sogwan": "{세무서}",
+                "pros_name": "대한민국({공소청}) / 대한민국(소관:{공소청})"}
+# 채권마다 정해진 양식 (현업 확인). 실제 관리 사이트는 이름 칸 + 아래 소관 칸(직접입력)
+#   가온: 세무서 = 이름 「대한민국」 + 소관 「○○세무서」 / 우체국 = 이름 「대한민국」
+#   crm 채권(1101·1102 …): 세무서 = 이름 「대한민국(소관:○○세무서)」 + 소관 「○○세무서」 / 우체국 = 이름 「대한민국(○○공소청)」
+#   pros_name 은 세무서가 아닌 대한민국 줄(우체국 = 과학기술정보통신부 우정사업본부 등)의 이름 칸에도 씀 — {공소청} = 초본 주소지 관할 공소청
+# 관리 사이트 법조치세부 드롭다운 값 (사용자 사진 12-10). 두 가지까지만 묶음이 있음 (세 가지 묶음 없음)
+DETAIL_OPTIONS = ["관련사건", "기타", "예금", "보험", "예금+보험", "가맹점", "급여", "급여(공무원)", "세무서", "임차금", "증권",
+                  "예금+세무서", "예금+증권", "가상화폐", "잉여금(공탁금)", "근저당권부", "가등기권", "지급수수료및대금",
+                  "보험+증권", "보험+세무서", "증권+세무서", "선택안함"]
+FORM_PRESETS = {
+    "가온": {"tax_name": "대한민국", "tax_sogwan": "{세무서}", "pros_name": "대한민국"},
+    "crm": {"tax_name": "대한민국(소관:{세무서})", "tax_sogwan": "{세무서}", "pros_name": "대한민국({공소청})"},
+}
+
+
+def form_preset_key(name, sets=None):
+    """채권 이름 → 자동으로 쓸 양식 묶음 이름: 묶음 이름이 채권 이름에 들어 있으면 그 묶음(예: 「가온」),
+    아니면 crm 번호 채권(4자리 번호·crm)은 「crm」. 없으면 None"""
+    n, sets = str(name or ""), (FORM_PRESETS if sets is None else sets)
+    for k in sets:
+        if k and k != "crm" and k in n:
+            return k
+    if "crm" in sets and re.search(r"(?i)crm|\b\d{4}\b|^\d{4}", n):
+        return "crm"
+    return None
+
+
+def form_sets(cfg):
+    """양식 묶음 (설정 form_sets — 사용자가 더하고 고침. 없으면 프로그램 기본: 가온 · crm)"""
+    s = cfg.get("form_sets")
+    return s if isinstance(s, dict) else FORM_PRESETS
+
+
+def form_set_for(cfg, name):
+    """채권이 쓸 양식 묶음 이름 — 채권별 설정 「set」(「-」 = 묶음 안 씀) → 없으면 자동"""
+    sets = form_sets(cfg)
+    k = ((cfg.get("book_forms") or {}).get(name) or {}).get("set")
+    if k == "-":
+        return None
+    if k and k in sets:
+        return k
+    return form_preset_key(name, sets)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -119,11 +176,13 @@ CHECKS = [
     ("doctitle", "집행권원 서류명 미기입", "사건·문서", ()),
     ("fee", "독촉비용 (정본 독촉절차비용)", "금액·이자", ("정본",)),
     ("amount", "청구금액·이자계산식 (청구내용·총청구금액·지연이자)", "금액·이자", ("정본",)),
-    ("partial", "일부금청구 확인 (신청합계 ↔ 총청구금액)", "금액·이자", ()),
+    ("partial", "일부금 청구 (계산 총액 ↔ 채권잔액·「중 일부금」 표기)", "금액·이자", ()),
     ("dup", "제3채무자 중복청구", "제3채무자", ()),
     ("detail", "법조치세부 ↔ 압류구분", "제3채무자", ()),
-    ("gov", "공소청·관할세무서 (대한민국)", "제3채무자", ()),
+    ("gov", "공소청·관할세무서 (대한민국)", "제3채무자", ("초본",)),  # 관할세무서는 초본 최종주소로
     ("registry", "법인등기부 (첨부·열림·발급일)", "제3채무자", ()),
+    ("apportion", "안분금액 합계 (= 총청구금액)", "제3채무자", ()),
+    ("thirdinfo", "제3채무자 이름·주소·대표자 (옛 이름·다른 건과 다른 기재)", "제3채무자", ()),
 ]
 CHECK_IDS = [c[0] for c in CHECKS]
 _AMOUNT_ITEMS = ("청구내용", "총청구금액", "지연이자", "이자 종료일", "정본 이자조항")
@@ -137,7 +196,8 @@ def check_of(item):
         return "rrn"
     simple = {"위변조바코드": "barcode", "관할법원": "court", "집행권원 서류명": "doctitle", "독촉비용": "fee",
               "제3채무자 중복": "dup", "법조치세부": "detail", "공소청": "gov", "공소청 관할": "gov", "공소청 주소": "gov",
-              "관할세무서": "gov", "등기부": "registry"}
+              "관할세무서": "gov", "등기부": "registry", "일부금 판정": "partial", "안분금액 합계": "apportion",
+              "제3채무자 기재": "thirdinfo"}
     if item in simple:
         return simple[item]
     if item.startswith(_AMOUNT_ITEMS):
@@ -559,6 +619,11 @@ class NotPdfError(RuntimeError):
     pass
 
 
+# PDF 를 가져온 방법 기억 (속도 12-10): [다운로드]가 안 되는 전산이면 문서마다 10초를 기다린 뒤 미리보기로 넘어갔음
+# → 다운로드가 시간 초과로 안 되고 미리보기로 받은 적이 있으면 이 실행 동안은 미리보기를 먼저 (안 되면 다운로드)
+_FETCH = {"preview_first": False}
+
+
 def fetch_pdf_from_page(page, frame, keyword):
     """화면 파일 목록에서 keyword(파일구분/파일명) 행의 PDF를 파일 저장 없이 메모리로 가져온다."""
     import base64
@@ -569,6 +634,13 @@ def fetch_pdf_from_page(page, frame, keyword):
     note = f"{info['name']}" + (f" (같은 구분 {info['count']}건 중 첫 번째)" if info["count"] > 1 else "")
     row_sel = '[data-sc-row="1"]'
     errors = []
+
+    if _FETCH["preview_first"] and not keyword.startswith("@name:"):
+        try:
+            with _PAGE_LOCK, cdp.DL_LOCK:
+                return _fetch_by_preview(page, frame, row_sel, note, errors)
+        except Exception:
+            _FETCH["preview_first"] = False   # 미리보기가 안 되면 다시 다운로드부터
 
     # 방법 1) [다운로드] 클릭 → 임시파일로 받아 읽고 즉시 삭제
     try:
@@ -587,8 +659,19 @@ def fetch_pdf_from_page(page, frame, keyword):
         raise
     except Exception as e:
         errors.append(f"다운로드: {str(e).splitlines()[0]}")
+    dl_timeout = any(x.startswith("다운로드:") and ("timeout" in x.lower() or "안에 끝나지 않음" in x) for x in errors)
 
     # 방법 2) [미리보기(팝업)] 클릭 → 브라우저가 받는 PDF를 가로채거나, 팝업 창에서 직접 읽기
+    # 새 창·PDF 응답을 브라우저 전체에서 기다리므로, 탭 여러 개로 돌 때는 한 번에 하나만 (다른 탭 파일을 가로채지 않게)
+    with _PAGE_LOCK, cdp.DL_LOCK:
+        got = _fetch_by_preview(page, frame, row_sel, note, errors)
+    if dl_timeout:
+        _FETCH["preview_first"] = True
+    return got
+
+
+def _fetch_by_preview(page, frame, row_sel, note, errors):
+    import base64
     ctx, captured, pop = page.context, [], None
 
     def on_resp(resp):
@@ -656,23 +739,53 @@ fitz = pdfdoc  # PyMuPDF 와 같은 이름으로 사용
 _OCR = {}
 
 
-def _lines_from_boxes(items):
-    """items: [(x, y, h, text)] → y 기준으로 줄 묶기"""
-    items.sort(key=lambda t: (t[1], t[0]))
-    lines, cur, cur_y, cur_h = [], [], None, None
-    for x, y, h, t in items:
+def _group_rows(items):
+    """items: [(x, y중심, 높이, …)] → 같은 줄끼리 묶은 목록 (줄 안은 왼쪽부터)"""
+    items = sorted(items, key=lambda t: (t[1], t[0]))
+    rows, cur, cur_y, cur_h = [], [], None, None
+    for it in items:
+        y, h = it[1], it[2]
         if cur and abs(y - cur_y) > max(cur_h, h) * 0.6:
-            lines.append(" ".join(s for _, s in sorted(cur)))
+            rows.append(sorted(cur, key=lambda t: t[0]))
             cur = []
         if not cur:
             cur_y, cur_h = y, h
-        cur.append((x, t))
+        cur.append(it)
     if cur:
-        lines.append(" ".join(s for _, s in sorted(cur)))
-    return "\n".join(lines)
+        rows.append(sorted(cur, key=lambda t: t[0]))
+    return rows
 
 
-OCR_VARIANTS = ("기본", "선명", "적응", "확대")  # 기본으로 못 읽으면 차례로 다시 읽는다 (확대: 작은 숫자·바코드)
+def _lines_from_boxes(items):
+    """items: [(x, y, h, text, …)] → y 기준으로 줄 묶기"""
+    return "\n".join(" ".join(it[3] for it in row) for row in _group_rows(items))
+
+
+class OcrText(str):
+    """OCR 로 읽은 글자 + 조각 정보 segs: [(x0, y0, x1, y1, 글자, 신뢰도 또는 None)] (그림 픽셀 좌표)"""
+    segs = ()
+
+
+def _ocr_text(segs):
+    t = OcrText(_lines_from_boxes([(s[0], (s[1] + s[3]) / 2, s[3] - s[1], s[4]) for s in segs]))
+    t.segs = list(segs)
+    return t
+
+
+def seg_lines(segs):
+    """조각들을 줄로 묶음 → [[seg, …], …]"""
+    rows = _group_rows([(s[0], (s[1] + s[3]) / 2, max(s[3] - s[1], 1), s) for s in segs])
+    return [[it[3] for it in row] for row in rows]
+
+
+OCR_VARIANTS = ("기본", "무늬제거", "선명", "적응", "확대")  # 기본으로 못 읽으면 차례로 다시 읽는다 (확대: 작은 숫자·바코드)
+# RapidOCR 은 배경 무늬를 지운 그림보다 원본 그림(기울기만 바로잡음)을 더 잘 읽는다 (흐린 초본 '홍길동' → 지우면 '흉길동').
+# 그래서 RapidOCR 의 「기본」 = 원본, 「무늬제거」 = 다른 엔진의 기본 그림. 다른 엔진에는 「무늬제거」 = 「기본」이라 건너뛴다.
+RAPID_PREP = {"기본": "원본", "무늬제거": "기본"}
+
+
+def prep_variant(eng, variant):
+    return RAPID_PREP.get(variant, variant) if eng == "rapid" else ("기본" if variant == "무늬제거" else variant)
 
 
 def _ink_level(g):
@@ -763,6 +876,8 @@ def prep_image(g, cfg, variant="기본"):
     from PIL import ImageChops, ImageFilter
     if cfg.get("ocr_deskew", True):
         g, _ = deskew(g)
+    if variant == "원본":
+        return g
     if variant == "확대":
         g = _upscale(g, 2.2).filter(ImageFilter.UnsharpMask(radius=1.5, percent=120, threshold=2))
         return _clean(g, cfg)
@@ -779,19 +894,23 @@ def prep_image(g, cfg, variant="기본"):
     return _clean(g, cfg)
 
 
-def page_image(page, cfg, clip=None, variant="기본"):
-    """PDF 페이지(또는 clip 영역) → OCR 용 그림. 위변조방지 배경(연한 색 무늬·워터마크)은 흰색으로 날린다."""
+def page_gray(page, cfg, clip=None):
     from PIL import Image
     pix = page.get_pixmap(dpi=cfg["ocr_dpi"], clip=clip)
-    img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).convert("L")
-    return prep_image(img, cfg, variant)
+    return Image.frombytes("RGB", (pix.width, pix.height), pix.samples).convert("L")
+
+
+def page_image(page, cfg, clip=None, variant="기본"):
+    """PDF 페이지(또는 clip 영역) → OCR 용 그림. 위변조방지 배경(연한 색 무늬·워터마크)은 흰색으로 날린다.
+    variant 「원본」은 기울기만 바로잡는다."""
+    return prep_image(page_gray(page, cfg, clip), cfg, variant)
 
 
 WIN_OCR_MISSING = "Windows 한국어 OCR 미설치 (설정 > 시간 및 언어 > 언어 > 한국어 > 언어 옵션 > 광학 문자 인식)"
 
 
 def _win_ocr_items(img):
-    """Windows 기본 OCR 실행 → [(x, y중심, 높이, 줄텍스트)]"""
+    """Windows 기본 OCR 실행 → [(x, y중심, 높이, 줄텍스트, 오른쪽 끝 x)]"""
     import winocr
     try:
         r = winocr.recognize_pil_sync(img.convert("RGBA"), "ko")
@@ -804,7 +923,8 @@ def _win_ocr_items(img):
             continue
         top = min(b["y"] for b in rects)
         bottom = max(b["y"] + b["height"] for b in rects)
-        items.append((min(b["x"] for b in rects), (top + bottom) / 2, bottom - top, ln["text"]))
+        items.append((min(b["x"] for b in rects), (top + bottom) / 2, bottom - top, ln["text"],
+                      max(b["x"] + b["width"] for b in rects)))
     return items
 
 
@@ -859,7 +979,60 @@ def _ocr_windows(img, cfg):
         items = _ocr_windows_subprocess(img)
     except Exception:
         items = _ocr_windows_subprocess(img)
-    return _lines_from_boxes([tuple(x) for x in items])
+    w = img.size[0]
+    return _ocr_text([(x[0], x[1] - x[2] / 2, x[4] if len(x) > 4 else w, x[1] + x[2] / 2, x[3], None) for x in items])
+
+
+# RapidOCR (PP-OCRv5 한국어, ONNX) — 프로그램 안에 모델을 넣어 두고 인터넷 없이 돈다.
+# 글자 방향 판별(cls)은 끈다: 켜 두면 성명·주민번호 줄을 통째로 빠뜨리는 일이 있었다.
+OCR_MODEL_DIR = Path(__file__).with_name("ocr_models")
+OCR_REC_MODEL = "korean_PP-OCRv5_rec_mobile.onnx"
+OCR_DET_MODELS = (("PP-OCRv6_det_small.onnx", "PP-OCRv6", "small"), ("ch_PP-OCRv5_det_mobile.onnx", "PP-OCRv5", "mobile"))
+
+
+_TL = threading.local()   # 탭(스레드)마다 따로: RapidOCR 객체
+
+
+def _rapid():
+    if getattr(_TL, "rapid", None) is None:
+        from rapidocr import RapidOCR, LangRec, ModelType, OCRVersion
+        ver = {v.value: v for v in OCRVersion}
+        typ = {v.value: v for v in ModelType}
+        p = {"Global.use_cls": False, "Global.log_level": "critical",
+             "Rec.lang_type": LangRec.KOREAN, "Rec.ocr_version": OCRVersion.PPOCRV5, "Rec.model_type": ModelType.MOBILE}
+        det = next(((OCR_MODEL_DIR / f, v, t) for f, v, t in OCR_DET_MODELS if (OCR_MODEL_DIR / f).exists()), None)
+        if det:
+            p.update({"Det.model_path": str(det[0]), "Det.ocr_version": ver[det[1]], "Det.model_type": typ[det[2]]})
+        else:  # 개발 PC: 패키지 기본 위치 (없으면 처음 한 번 내려받음)
+            p.update({"Det.ocr_version": ver[OCR_DET_MODELS[0][1]], "Det.model_type": typ[OCR_DET_MODELS[0][2]]})
+        if (OCR_MODEL_DIR / OCR_REC_MODEL).exists():
+            p["Rec.model_path"] = str(OCR_MODEL_DIR / OCR_REC_MODEL)
+        _TL.rapid = RapidOCR(params=p)
+    return _TL.rapid
+
+
+def _rapid_segs(img):
+    """RapidOCR → 낱말 조각 [(x0, y0, x1, y1, 낱말, 신뢰도)].
+    줄 단위 신뢰도는 한 글자 오인식(홍→흉)을 거의 못 드러내므로 낱말 단위로 받는다 (낱말 사이 띄어쓰기도 살아남)"""
+    import numpy as np
+    # use_det 등은 RapidOCR 안에 남으므로(다음 호출까지 이어짐) 매번 모두 넘긴다
+    r = _rapid()(np.array(img.convert("RGB")), use_det=True, use_cls=False, use_rec=True, return_word_box=True)
+    segs = []
+    words = getattr(r, "word_results", None) or ()
+    for i, (box, txt, sc) in enumerate(zip(r.boxes if r.boxes is not None else [], r.txts or (), r.scores or ())):
+        ws = [w for w in (words[i] if i < len(words) else ()) if w and len(w) >= 3 and w[0]]
+        if ws and "".join(w[0] for w in ws).replace(" ", "") == txt.replace(" ", ""):
+            for wt, wsc, wb in ws:
+                xs, ys = [float(q[0]) for q in wb], [float(q[1]) for q in wb]
+                segs.append((min(xs), min(ys), max(xs), max(ys), wt, round(float(wsc), 4)))
+            continue
+        xs, ys = [float(q[0]) for q in box], [float(q[1]) for q in box]
+        segs.append((min(xs), min(ys), max(xs), max(ys), txt, round(float(sc), 4)))
+    return segs
+
+
+def _ocr_rapid(img, cfg):
+    return _ocr_text(_rapid_segs(img))
 
 
 def _ocr_paddle(img, cfg):
@@ -894,23 +1067,32 @@ def _ocr_tesseract(img, cfg):
     return pytesseract.image_to_string(img, lang="kor+eng", config="--psm 6")
 
 
-OCR_ENGINES = {"windows": _ocr_windows, "paddle": _ocr_paddle, "tesseract": _ocr_tesseract}
+OCR_ENGINES = {"rapid": _ocr_rapid, "windows": _ocr_windows, "paddle": _ocr_paddle, "tesseract": _ocr_tesseract}
+OCR_NAMES = {"rapid": "RapidOCR", "windows": "Windows OCR", "paddle": "PaddleOCR", "tesseract": "Tesseract"}
 
 
-def ocr_page(page, cfg, clip=None, variant="기본"):
-    img = page_image(page, cfg, clip, variant)
+def ocr_page(page, cfg, clip=None, variant="기본", trace=None):
+    """trace(목록)를 주면 쪽 번호·변형·엔진·조각(segs)을 남긴다 → 나중에 값마다 신뢰도·원문 조각을 찾는 데 씀"""
+    gray, imgs = page_gray(page, cfg, clip), {}
     engines = list(OCR_ENGINES) if cfg["ocr_engine"] == "auto" else [cfg["ocr_engine"]]
     failed, errors = _OCR.setdefault("failed", {}), {}
     for eng in engines:
         if eng in failed:
             continue
+        pv = prep_variant(eng, variant)
         try:
-            return OCR_ENGINES[eng](img, cfg), eng
+            if pv not in imgs:
+                imgs[pv] = prep_image(gray, cfg, pv)
+            t = OCR_ENGINES[eng](imgs[pv], cfg)
         except Exception as e:
             msg = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
             if isinstance(e, ImportError) or "미설치" in str(e):
                 failed[eng] = msg  # 영구 실패만 기억
             errors[eng] = msg
+            continue
+        if trace is not None and clip is None:
+            trace.append({"page": page.number, "variant": pv, "eng": eng, "segs": list(getattr(t, "segs", ()) or ())})
+        return t, eng
     errors = {**failed, **errors}
     raise RuntimeError("스캔본 PDF인데 OCR 엔진을 사용할 수 없습니다 → "
                        + " / ".join(f"{k}: {v}" for k, v in errors.items()))
@@ -955,12 +1137,15 @@ def page_top_text(page, cfg):
         return ""
 
 
-def pdf_text(src, cfg, force_ocr=False, done=None, variant="기본"):
-    """done(지금까지의 글자) 가 True 를 돌려주면 남은 쪽은 읽지 않는다(특히 OCR 시간 절약)"""
+def pdf_text(src, cfg, force_ocr=False, done=None, variant="기본", trace=None, only=None, page_texts=None):
+    """done(지금까지의 글자) 가 True 를 돌려주면 남은 쪽은 읽지 않는다(특히 OCR 시간 절약)
+    only(쪽 번호 모음): 그 쪽만 읽음 — 다시 읽기에서 값이 있던 쪽만 / page_texts(dict): 읽은 쪽 글자를 쪽 번호로 남김"""
     doc = fitz.open(stream=src, filetype="pdf") if isinstance(src, bytes) else fitz.open(str(src))
     texts, methods = [], []
     stopped, skipped = False, 0
     for page in doc:
+        if only is not None and page.number not in only:
+            continue
         if done and texts and (stopped or done(PAGE_SEP.join(texts))):
             # 필요한 값은 다 찾음 → 남은 쪽은 맨 윗부분만 보고 '집행문' 쪽인지 확인, 집행문이면 전체를 읽음
             stopped = True
@@ -972,9 +1157,11 @@ def pdf_text(src, cfg, force_ocr=False, done=None, variant="기본"):
             texts.append(unicodedata.normalize("NFKC", t))  # 전각 숫자(８，９７６)·분해된 한글 자모 → 표준 문자
             methods.append("text")
         else:
-            t, eng = ocr_page(page, cfg, variant=variant)
+            t, eng = ocr_page(page, cfg, variant=variant, trace=trace)
             texts.append(unicodedata.normalize("NFKC", t))
             methods.append("ocr-" + eng + ("" if variant == "기본" else f"({variant})"))
+        if page_texts is not None:
+            page_texts[page.number] = texts[-1]
     if skipped:
         methods.append(f"{skipped}쪽 생략")
     return PAGE_SEP.join(texts), methods
@@ -1007,6 +1194,25 @@ def doc_needs(kind, parsed, text, expect=None):
     return list(dict.fromkeys(need))
 
 
+def _retry_pages(need, parsed, page_texts):
+    """다시 읽을 쪽: 다른 값이 적힌 쪽(성명·주민번호)과 집행문 쪽(바코드)만. 어디인지 모르면 None = 모든 쪽.
+    (속도 12-10: 전산 오기 한 건마다 문서 전체를 네 번 더 OCR 해 16~20초 걸리던 것 → 그 쪽만)"""
+    squash = lambda x: re.sub(r"[\s\-–—~_.]", "", str(x or ""))
+    pages = set()
+    for k in need:
+        if k == "바코드":
+            hit = [n for n, t in page_texts.items() if is_exec_page(t)]
+        elif k in ("성명", "주민등록번호") and parsed.get(k):
+            v = squash(parsed[k])
+            hit = [n for n, t in page_texts.items() if v and v in squash(t)]
+        else:
+            return None
+        if not hit:
+            return None
+        pages |= set(hit)
+    return pages or None
+
+
 def read_doc(src, kind, cfg, expect=None):
     """PDF 읽기 → 파싱. 글자층으로 읽었는데 핵심 값이 비면 전 페이지 OCR 로 다시 읽어 빈 값만 보완.
     흐린 스캔: 그래도 못 읽었거나 전산 값(expect)과 다르면 다른 전처리(선명·적응)로 다시 읽어 빈 값·후보를 보완."""
@@ -1016,12 +1222,15 @@ def read_doc(src, kind, cfg, expect=None):
         p = parse_jeongbon(t)
         return all(p.get(k) for k in DOC_CRITICAL["정본"]) and bool(p.get("바코드후보")) and bool(claim_windows(t))
     done = enough if kind == "정본" and cfg.get("stop_when_found", True) else None
-    text, methods = pdf_text(src, cfg, done=done)
+    trace, page_texts = [], {}
+    text, methods = pdf_text(src, cfg, done=done, trace=trace, page_texts=page_texts)
     parsed = parser(text)
     missing = [k for k in DOC_CRITICAL[kind] if not parsed.get(k)]
     if missing and "text" in methods:
         try:
-            text2, methods2 = pdf_text(src, cfg, force_ocr=True, done=done)
+            ocr_texts = {}
+            text2, methods2 = pdf_text(src, cfg, force_ocr=True, done=done, trace=trace, page_texts=ocr_texts)
+            page_texts.update(ocr_texts)
             p2 = parser(text2)
             filled = [k for k in missing if p2.get(k)]
             if kind == "정본" and p2.get("집행문") and not parsed.get("집행문"):
@@ -1034,12 +1243,17 @@ def read_doc(src, kind, cfg, expect=None):
         except Exception as e:
             methods.append(f"OCR재추출 실패: {str(e).splitlines()[0][:80]}")
     if cfg.get("ocr_retry", True) and any(m.startswith("ocr") or m.startswith("OCR재추출(") for m in methods):
+        rapid_used = any("ocr-rapid" in m for m in methods)
         for variant in OCR_VARIANTS[1:]:
+            if variant == "무늬제거" and not rapid_used:
+                continue
             need = doc_needs(kind, parsed, text, expect)
             if not need:
                 break
+            only = _retry_pages(need, parsed, page_texts) if cfg.get("retry_pages_only", True) else None
             try:
-                text2, methods2 = pdf_text(src, cfg, force_ocr=True, done=done, variant=variant)
+                text2, methods2 = pdf_text(src, cfg, force_ocr=True, done=None if only else done, variant=variant,
+                                           trace=trace, only=only)
             except Exception as e:
                 methods.append(f"OCR보정({variant}) 실패: {str(e).splitlines()[0][:80]}")
                 break
@@ -1063,9 +1277,11 @@ def read_doc(src, kind, cfg, expect=None):
                         parsed[k] = v
                         fixed.append(k)
             text += f"\n\n===== OCR 보정({variant}) =====\n" + text2
-            methods.append(f"OCR보정({variant})→보완:{','.join(dict.fromkeys(fixed)) or '없음'}")
+            methods.append(f"OCR보정({variant}{'·' + ','.join(str(n + 1) for n in sorted(only)) + '쪽' if only else ''})"
+                           f"→보완:{','.join(dict.fromkeys(fixed)) or '없음'}")
     parsed["_text"] = text
     parsed["_ocr"] = any("ocr" in m.lower() for m in methods)
+    parsed["_trace"], parsed["_src"] = trace, src  # ocr_review 가 값마다 신뢰도·원문 조각을 찾는 데 씀 (검수 끝나면 버림)
     return text, parsed, methods
 
 
@@ -1080,6 +1296,8 @@ SIDO_FULL = {
     "경상남도": "경남", "제주특별자치도": "제주",
     "전남광주통합특별시": "전남광주",
     "부산직할시": "부산", "대구직할시": "대구", "인천직할시": "인천", "광주직할시": "광주", "대전직할시": "대전",
+    # 전산에 흔히 쓰는 줄임 (실제 화면 「대구시 수성구 동대구로 366」). 광주시는 경기 광주시와 헷갈려 넣지 않음
+    "서울시": "서울", "부산시": "부산", "대구시": "대구", "인천시": "인천", "대전시": "대전", "울산시": "울산", "세종시": "세종",
 }
 SIDO_RE = "|".join(sorted(set(SIDO_FULL) | set(SIDO_FULL.values()), key=len, reverse=True))
 RRN_RE = re.compile(r"(?<!\d)(\d{6})\s*[-–—~_]\s*([0-9*＊xX]{1,7})(?![0-9])")
@@ -1103,6 +1321,12 @@ def to_int(s):
         return None
     d = re.sub(r"[^0-9]", "", str(s))
     return int(d) if d else None
+
+
+def to_float(s):
+    """'70' · '33.33' · '15%' → 숫자 (없으면 None)"""
+    m = re.search(r"\d+(?:\.\d+)?", str(s or "").replace(",", ""))
+    return float(m.group(0)) if m else None
 
 
 def valid_name(n):
@@ -1263,6 +1487,13 @@ def parse_jeongbon(text):
                      or (re.sub(r"\s+", " ", wins[0][:60]).strip() if wins else "청구취지 제목을 찾지 못함"))
     r["이자조항"] = parse_interest_clauses(text)
     r["이자문구"] = interest_mentioned(text)
+    r["송달확정"] = sd = service_dates(text)
+    # 「지급명령 정본 송달 다음 날부터」 → 정본에 적힌 송달일 다음 날. 판결의 「소장 부본 송달 다음 날」은
+    # 송달증명원의 날짜(판결정본 송달일)와 다른 날이라 채우지 않는다 → 기산일 해석 불가로 확인필요
+    for c in r["이자조항"]:
+        if c.get("송달기산") in ("지급명령", "송달") and c["시작"] is None and sd["송달일"]:
+            c["시작"] = sd["송달일"] + dt.timedelta(days=1)
+            c["원문"] += f" [송달 {sd['송달일'].year}. {sd['송달일'].month}. {sd['송달일'].day}.{'(공시)' if sd['공시송달'] else ''} → 기산일 {c['시작']}]"
 
     # 위변조바코드: '집행문' 쪽이 있으면 반드시 집행문 쪽에 적힌 번호만 기준으로 함 (판결문·지급명령 공통)
     exec_pages = [pg for pg in text.split("\f") if is_exec_page(pg)]
@@ -1292,6 +1523,8 @@ BARCODE_RE = re.compile(r"(?<![0-9A-Za-z])([0-9OoIlL|]{4}(?:\s*[-–—~_.·]\s*
 # 3-1. 이자 (전산 '청구내용' 계산식 / 정본 청구취지 이자 조항)
 # ─────────────────────────────────────────────────────────────
 DATE_NC = r"\d{4}\s*[.\-년]\s*\d{1,2}\s*[.\-월]\s*\d{1,2}\s*[.일]?"
+# 정본에 이자가 없을 때 관리 사이트 계산기가 남기는 줄: 「(1) (5,097,208 원 X %) / 365(366) X 85일 = 0 원」 (이율 비움, 이자 0원) — 사용자 사진 12-10
+CLAIM_ZERO_RE = re.compile(r"\(\s*\d+\s*\)\s*\(\s*[\d,]+\s*원\s*[Xx×*]\s*%\s*\)\s*/\s*36[56](?:\s*\(\s*36[56]\s*\))?\s*[Xx×*]\s*\d+\s*일\s*=\s*0\s*원")
 CLAIM_ITEM_RE = re.compile(
     r"\(\s*(\d+)\s*\)\s*\(\s*([\d,]+)\s*원\s*[Xx×*]\s*([\d.]+)\s*%\s*\)\s*/\s*36[56](?:\s*\(\s*36[56]\s*\))?"
     r"\s*[Xx×*]\s*(\d+)\s*일\s*=\s*([\d,]+)\s*원\s*\(\s*(" + DATE_NC + r")\s*~\s*(" + DATE_NC + r")\s*:\s*(\d+)\s*일\s*\)")
@@ -1317,13 +1550,17 @@ def parse_claim_text(t):
         m = re.search(r"(?m)^\s*" + label + r"\s*[:：]\s*([\d,]+)\s*원", t)
         return to_int(m.group(1)) if m else None
 
+    # 일부금 청구: 마지막 줄 「합계: 15,168,837 원 중 일부금 15,105,532원」
+    pm = re.search(L("합계") + r"\s*[:：]\s*[\d,]+\s*원\s*중\s*" + L("일부금") + r"\s*(?:[:：]\s*)?(?:금\s*)?([\d,]+)?", t)
     items = [{"번호": int(m.group(1)), "원금": to_int(m.group(2)), "이율": float(m.group(3)),
               "일수": int(m.group(4)), "이자": to_int(m.group(5)), "시작": to_date(m.group(6)),
               "종료": to_date(m.group(7)), "기간일수": int(m.group(8))} for m in CLAIM_ITEM_RE.finditer(t)]
     return {"청구금": money(L("청구금")), "지연이자합계": money(L("지연이자") + r"\s*" + L("합계")),
             "회수금합계": money(L("회수금") + r"\s*" + L("합계")), "독촉절차비용": money(L("독촉절차비용")),
             "합계": money(L("합계")), "이자항목": items,
-            "지연이자표기": bool(re.search(L("지연이자") + r"\s*[:：]", t))}
+            "지연이자표기": bool(re.search(L("지연이자") + r"\s*[:：]", t)),
+            "일부금표기": bool(pm), "일부금": to_int(pm.group(1)) if pm and pm.group(1) else None,
+            "빈이율0": len(CLAIM_ZERO_RE.findall(t))}
 
 
 def _ocr_num_fix(t):
@@ -1368,18 +1605,87 @@ def interest_mentioned(text):
     return False
 
 
+# 「지급명령 정본 송달 다음 날부터」 · 「소장 부본 송달 다음날부터」 · 「송달일 익일부터」
+SERVICE_NEXT = r"(?:이\s*사건\s*)?(?:지\s*급\s*명\s*령\s*(?:정\s*본\s*)?|소\s*장\s*(?:부\s*본\s*)?|판\s*결\s*(?:정\s*본\s*)?|정\s*본\s*|부\s*본\s*)?" \
+               r"(?:의\s*)?송\s*달\s*(?:일\s*)?(?:의\s*)?(?:다\s*음\s*날|익\s*일)"
+
+
+def service_kind(s):
+    """송달 기산 문구 → '지급명령' / '소장' / '판결' / '송달' (송달 문구가 아니면 None)"""
+    z = re.sub(r"\s", "", s or "")
+    if "송달" not in z:
+        return None
+    return "지급명령" if "지급명령" in z else "소장" if ("소장" in z or "부본" in z) else "판결" if "판결" in z else "송달"
+
+
+def service_dates(text):
+    """정본에 함께 든 송달·확정 날짜.
+       지급명령 옛 양식: 첫 쪽 「2020.1.29.송달(공시), 2020.2.12.확정」 / 새 양식: 끝 쪽(또는 그 앞 쪽)
+       판결: 송달증명원 「2021. 8. 28. 판결정본 송달」 · 확정증명원 「2021. 9. 11. 확정」
+       → {"송달일", "확정일", "공시송달", "원문"} (못 찾은 값은 None)"""
+    t = unicodedata.normalize("NFKC", text or "")
+    t = _ocr_num_fix(t)
+    r = {"송달일": None, "확정일": None, "공시송달": False, "원문": []}
+    d_re = r"(\d{4}\s*[.\-년]\s*\d{1,2}\s*[.\-월]\s*\d{1,2}\s*[.일]?)"
+    sv = re.search(d_re + r"\s*(?:자\s*)?(?:[^\d\n]{0,12}?정\s*본\s*)?송\s*달(?!\s*(?:다\s*음|익\s*일|증))(\s*\(\s*공\s*시\s*\))?", t) or \
+        re.search(r"송\s*달\s*일\s*(?:자)?\s*[:：]?\s*" + d_re + r"()", t)
+    if sv:
+        r["송달일"], r["공시송달"] = to_date(sv.group(1)), bool(sv.group(2) or re.search(r"공\s*시\s*송\s*달", t))
+        r["원문"].append(re.sub(r"\s+", " ", sv.group(0)).strip())
+    cf = re.search(d_re + r"\s*(?:자\s*)?확\s*정(?!\s*증)", t) or re.search(r"확\s*정\s*일\s*(?:자)?\s*[:：]?\s*" + d_re, t)
+    if cf:
+        r["확정일"] = to_date(cf.group(1))
+        r["원문"].append(re.sub(r"\s+", " ", cf.group(0)).strip())
+    return r
+
+
 def parse_interest_clauses(text):
     """정본 '금 X원에 대하여 YYYY.MM.DD.부터 다 갚는 날까지 연 R%' → [{원금, 시작, 종료, 이율, 원문}]
     '금 X원 및 이에 대하여(대한)' · '위 금원에 대하여' · 할푼리 · 100분의 · OCR 숫자 오인식도 읽는다"""
     t = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text or ""))
     t = _rate_norm(_ocr_num_fix(t))
-    t = re.sub(r"(\d{4})\s*,\s*(\d{1,2})\s*[.,]\s*(\d{1,2})\s*[.,]", r"\1. \2. \3.", t)  # 2020, 1. 1. → 2020. 1. 1.
+    # 2020, 1. 1. → 2020. 1. 1. / 2021,03.23부터 → 2021. 03. 23.부터 (OCR 이 첫 점을 쉼표로)
+    t = re.sub(r"(?<![\d,])(\d{4})\s*,\s*(\d{1,2})\s*[.,]\s*(\d{1,2})(?![\d,])\s*[.,]?", r"\1. \2. \3.", t)
+    # 줄바꿈에 이율이 갈린 경우: 「연 2⏎7.90%」 → 「연 27.90%」
+    t = re.sub(r"(연\s*)(\d)\s+(\d(?:\s*\.\s*\d+)?\s*%)", lambda m: m.group(1) + m.group(2) + re.sub(r"\s", "", m.group(3)), t)
+    out = _interest_scan(t)
+    # 흐린 스캔에서 기산일 점이 빠진 경우: 「20251 1.부터」·「2025.1 15.부터」 (OCR 시험 1001·1008 「둘다」)
+    # 바르게 읽은 원금에는 쓰지 않고, 못 읽은 원금만 채움. 표시 「날짜보정」 → 전산과 다르면 불일치 대신 확인필요
+    t2 = re.sub(LOOSE_START_RE, _loose_date, t)
+    if t2 != t:
+        have = {c["원금"] for c in out}
+        for c in _interest_scan(t2):
+            if c["원금"] not in have:
+                c["날짜보정"] = True
+                out.append(c)
+    return out
+
+
+# 「부터」 바로 앞 날짜인데 점이 빠진 꼴: 연·월이 붙었거나(20251) 월·일 사이가 띄어쓰기뿐(2025.1 15). 월·일 사이 구분은 꼭 있어야 함
+LOOSE_START_RE = r"(?<![\d.,])(\d{4})\s*[.,]?\s*(\d{1,2})(?:\s*[.,]\s*|\s+)(\d{1,2})\s*[.,]?\s*(?=부\s*터)"
+
+
+def _loose_date(m):
+    if re.match(DATE_NC, m.group(0)):  # 이미 바른 꼴
+        return m.group(0)
+    try:
+        dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return m.group(0)
+    return f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}."
+
+
+def _interest_scan(t):
     out, seen = [], set()
     starts = []
     for m in re.finditer(r"금\s*" + MONEY_NUM + r"\s*(?:원\s*에|\S{1,3})\s*대\s*(?:하\s*여|한)", t):  # OCR 오인식 약간 허용
         starts.append((m.start(), m.end(), to_int(m.group(1))))
     for m in re.finditer(r"(?:금\s*|(?<![0-9,.])\S?\s)" + MONEY_NUM + r"\s*원\s*(?:및|과|와)\s*(?:이에|위\s*금원에|위\s*돈에|이\s*돈에|위\s*금액에)\s*대\s*(?:하\s*여|한)", t):
         starts.append((m.start(), m.end(), to_int(m.group(1))))
+    # 판결 주문: 「2,328,967원과 그 중 1,176,900원에 대하여」 (「금」 없음)
+    for m in re.finditer(r"그\s*중\s*(?:금\s*)?" + MONEY_NUM + r"\s*원\s*에\s*대\s*(?:하\s*여|한)", t):
+        if not any(a <= m.start() + 4 < b for a, b, _ in starts):
+            starts.append((m.start(), m.end(), to_int(m.group(1))))
     for _, m_end, principal in sorted(starts):
         if principal is None:
             continue
@@ -1391,11 +1697,12 @@ def parse_interest_clauses(text):
         stop = re.search(r"금\s*[0-9][0-9,\s]*(?:원\s*에|\S{1,3})\s*대\s*하\s*여|※|" + L("청구원인"), tail)
         tail = tail[: stop.start()] if stop else tail
         prev_end = None
-        seg_re = (r"(" + DATE_NC + r"|그\s*다음\s*날)\s*부터\s*(" + DATE_NC + r"|[^,%]{0,40}?)\s*까지\s*(?:는|은)?\s*"
+        seg_re = (r"(" + DATE_NC + r"|그\s*다음\s*날|" + SERVICE_NEXT + r")\s*부터\s*(" + DATE_NC + r"|[^,%]{0,40}?)\s*까지\s*(?:는|은)?\s*"
                   r"(?:연|[^\d\s%]{1,2})?\s*([0-9]+(?:\s*\.\s*[0-9]+)?)\s*%")
         for s in re.finditer(seg_re, tail):
             start = to_date(s.group(1))
-            if start is None and prev_end:
+            served = None if start else service_kind(s.group(1))  # 「지급명령 정본 송달 다음 날부터」
+            if start is None and prev_end and not served:
                 start = prev_end + dt.timedelta(days=1)
             end = to_date(s.group(2))
             key = (principal, start, end, s.group(3))
@@ -1404,7 +1711,7 @@ def parse_interest_clauses(text):
                 continue
             seen.add(key)
             out.append({"원금": principal, "시작": start, "종료": end, "이율": float(re.sub(r"\s", "", s.group(3))),
-                        "원문": f"금 {principal:,}원 {s.group(0).strip()}"})
+                        "원문": f"금 {principal:,}원 {s.group(0).strip()}", "송달기산": served})
             prev_end = end
     return out
 
@@ -1463,7 +1770,7 @@ def rate_close(doc_rate, screen_rate):
     return doc_rate > 100 and d.endswith(sr)
 
 
-def check_interest(add, scr, jeong, s_claim, s_cost, s_total):
+def check_interest(add, scr, jeong, s_claim, s_cost, s_total, cfg=None):
     ct = parse_claim_text(scr.get("청구내용"))
     clauses = jeong.get("이자조항") or []
     if ct is None:
@@ -1476,7 +1783,13 @@ def check_interest(add, scr, jeong, s_claim, s_cost, s_total):
     add("청구내용 독촉비용", ct["독촉절차비용"], "전산 독촉비용", s_cost, cmp_amount(ct["독촉절차비용"], s_cost))
 
     items = ct["이자항목"]
-    if ct["지연이자표기"] and not items:
+    if ct["지연이자표기"] and not items and ct.get("빈이율0") and not (ct["지연이자합계"] or 0):
+        # 이율을 비우고 0원으로 둔 줄 — 정본에 이자가 없으면 정상 (사용자 사진 12-10: 「1. 금 ○원」만 있는 지급명령)
+        if not clauses and jeong.get("이자문구") is False:
+            add("지연이자", "이율 비움 · 0원", "정본 청구취지", "이자 조항 없음", (OK, "정본에 이자 없음 — 전산 지연이자 줄은 이율을 비운 0원"))
+        elif not clauses:
+            add("지연이자", "이율 비움 · 0원", "정본 청구취지", None, (CHK, "전산 지연이자 줄이 이율 비운 0원 — 정본에 이자가 없는지 원문 확인"))
+    elif ct["지연이자표기"] and not items:
         add("지연이자", None, "청구내용", None, (CHK, "지연이자 계산식을 해석하지 못함(형식 확인)"))
     used = set()
     for it in items:
@@ -1533,7 +1846,9 @@ def check_interest(add, scr, jeong, s_claim, s_cost, s_total):
                 elif it["시작"] > c["시작"]:
                     notes.append(f"기산일이 정본({c['시작']})보다 늦음")
             elif not c["시작"]:
-                notes.append("정본 기산일 해석 불가")
+                notes.append("정본 기산일이 「소장 부본 송달 다음 날」 — 소장 송달일은 정본에 없음 → 원문 확인"
+                             if c.get("송달기산") == "소장" else
+                             "정본 기산일이 「송달 다음 날」인데 정본에서 송달일을 찾지 못함" if c.get("송달기산") else "정본 기산일 해석 불가")
             if c["종료"] and it["종료"] and it["종료"] > c["종료"]:
                 notes.append(f"종료일이 정본({c['종료']})보다 늦음")
                 bad = True
@@ -1542,6 +1857,9 @@ def check_interest(add, scr, jeong, s_claim, s_cost, s_total):
                 notes.append(f"정본이 OCR 로 '금 {cc['원금']:,}원 · 연 {cc['이율']:g}%'로 읽힘 — 전산 '{it['원금']:,}원 · 연 {it['이율']:g}%'와 "
                              f"글자 하나 차이(쉼표·'연' 오인식 추정) → 원문 확인")
             res = (NG if bad else CHK if notes else OK, ", ".join(notes))
+            if c.get("날짜보정"):  # 점 빠진 날짜를 짐작해 읽음 → 맞으면 그대로, 다르면 짐작이 틀렸을 수도 있어 확인필요
+                res = (OK, "정본 기산일 점이 빠져 읽혔으나 전산과 같음") if res[0] == OK else \
+                    (CHK, res[1] + " (정본 기산일은 점이 빠진 OCR 글자로 짐작 → 원문 확인)")
         if res[0] != OK and it["시작"] and interest_seen_in_text(it, jeong.get("_text", "")):
             res, doc = (OK, "정본 본문에서 원금·이율·기산일 확인 (OCR 보정)"), doc or "정본 본문"
         add(f"{tag} 정본대조", desc, "정본 청구취지", doc, res)
@@ -1580,8 +1898,26 @@ def check_interest(add, scr, jeong, s_claim, s_cost, s_total):
         add("지연이자 합계", ct["지연이자합계"], "항목 합산", s_int, cmp_amount(ct["지연이자합계"], s_int))
     interest = ct["지연이자합계"] if ct["지연이자합계"] is not None else s_int
     calc = (s_claim + interest - (ct["회수금합계"] or 0) + s_cost) if s_claim is not None and s_cost is not None else None
-    add("총청구금액", scr.get("총청구금액"), "계산(청구금+지연이자-회수금+독촉비용)", calc, cmp_amount(s_total, calc))
-    add("청구내용 합계", ct["합계"], "전산 총청구금액", s_total, cmp_amount(ct["합계"], s_total))
+    bal = to_int(scr.get("신청합계"))
+    if ct.get("일부금표기"):
+        # 일부금 청구: 청구내용 합계 = 승인요청일까지 계산한 전체, 「중 일부금」 금액 = 총청구금액 = 채권잔액(신청합계)
+        add("청구내용 합계", ct["합계"], "계산(청구금+지연이자-회수금+독촉비용)", calc, cmp_amount(ct["합계"], calc))
+        if ct.get("일부금") is None:
+            add("청구내용 일부금", None, "전산 총청구금액", s_total, (CHK, "「중 일부금」 뒤에 금액이 없음"))
+        else:
+            add("청구내용 일부금", ct["일부금"], "전산 총청구금액", s_total, cmp_amount(ct["일부금"], s_total))
+        if bal is None:
+            add("총청구금액", scr.get("총청구금액"), "채권잔액(신청합계)", None, (CHK, "일부금 청구인데 화면에서 신청합계를 찾지 못함"))
+        else:
+            r = cmp_amount(s_total, bal)
+            add("총청구금액", scr.get("총청구금액"), "채권잔액(신청합계)", bal,
+                r if r[0] == OK else (r[0], "일부금 청구면 총청구금액 = 채권잔액이어야 함" + (f" ({r[1]})" if r[1] else "")))
+    else:
+        add("총청구금액", scr.get("총청구금액"), "계산(청구금+지연이자-회수금+독촉비용)", calc, cmp_amount(s_total, calc))
+        add("청구내용 합계", ct["합계"], "전산 총청구금액", s_total, cmp_amount(ct["합계"], s_total))
+    p = partial_judge(calc, bal, bool(ct.get("일부금표기")), cfg)
+    if p:
+        add("일부금 판정", "일부금 청구" if ct.get("일부금표기") else "전액 청구", "계산 총액 − 채권잔액", p["desc"], (p["res"], p["note"]))
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1608,7 +1944,8 @@ def claim_candidates(text):
     normalized = unicodedata.normalize("NFKC", text).replace("ᅵ", "ㅣ")
     windows = claim_windows(normalized)
     for w in windows or [normalized]:
-        region = re.split(L("청구원인") + "|" + L("독촉절차비용"), w, maxsplit=1)[0]
+        # 「※ 독촉절차 비용」 줄에서 끊는다 (새 양식 첫 줄 「아래 청구금액 및 독촉절차비용을 지급하라」에서 끊으면 안 됨)
+        region = re.split(L("청구원인") + r"|^[^\S\n]*\S{0,2}[^\S\n]*" + DUNNING_LABEL, w, maxsplit=1, flags=re.M)[0]
         pattern = r"(?m)^\s*(?:[1lI|!ㅣ\]]\s*[.,:]\s*(?:금\s*)?|[1lI|!ㅣ\]]?\s*금\s*)([0-9OoIl|!SsBZzQ D, .\t\r\n]+)\s*[원윈웬]"
         for m in re.finditer(pattern, region):
             if re.match(r"\s*에\s*대\s*하\s*여", region[m.end():]):
@@ -1712,16 +2049,51 @@ def check_final_address(screen_addr, cho_text, threshold):
 # 4. 비교
 # ─────────────────────────────────────────────────────────────
 OK, NG, CHK = "일치", "불일치", "확인필요"
+# 판정 규칙 판: 같은 항목이라도 판정 방법이 바뀌면 올린다 → 검수원장의 예전 「정상」을 믿지 않고 다시 검수
+RULES = "규칙3.7.2"
 OPTIONAL_FIELDS = {"채무자키", "신청원금", "신청이자", "접수일", "신청합계", "제3채무자목록", "승인요청일", "법조치세부", "집행권원서류명"}
 
 
+def partial_limit(bal, cfg):
+    """일부금 청구 기준 금액: 채권잔액이 작으면(기본 200만원 이하) 50만원, 아니면 100만원"""
+    cfg = cfg or {}
+    if bal is not None and bal <= cfg.get("partial_small_balance", 2000000):
+        return cfg.get("partial_small_gap", 500000)
+    return cfg.get("partial_gap", 1000000)
+
+
+def partial_judge(calc, bal, part, cfg):
+    """차이 = 계산 총액(정본 기준, 승인요청일까지) − 채권잔액(신청합계).
+    기준 이상이면 일부금 청구가 기본 → 「중 일부금」 표기가 없으면 불일치. 기준 미만은 전액·일부금 둘 다 허용."""
+    if calc is None or bal is None:
+        return None
+    gap, lim = calc - bal, partial_limit(bal, cfg)
+    need = gap >= lim
+    desc = f"{calc:,} − {bal:,} = {gap:+,}원 (기준 {lim:,}원)"
+    if need and not part:
+        res, note = NG, f"차이가 기준 {lim:,}원 이상 → 일부금 청구 대상인데 청구내용에 「중 일부금」이 없음"
+    elif part and gap <= 0:
+        res, note = CHK, "계산 총액이 채권잔액보다 크지 않은데 일부금 청구로 적힘"
+    elif part:
+        res, note = OK, "일부금 청구" + ("" if need else " (기준 미만이지만 일부금으로 청구)")
+    else:
+        res, note = OK, "전액 청구 (차이가 기준 미만)" if gap > 0 else "전액 청구"
+    return {"gap": gap, "limit": lim, "need": need, "res": res, "note": note, "desc": desc}
+
+
 def partial_claim(scr, cfg):
-    """전산 신청합계 vs 총청구금액 차이가 기준(기본 50만원) 이상이면 '일부금 청구 필요건'"""
+    """화면용 일부금 정보 (판정 자체는 결과 행 「일부금 판정」에 있음 → flag 는 늘 False: 같은 문제를 두 번 세지 않음)
+    part = 청구내용에 「중 일부금」이 있음 / need = 차이가 기준 이상"""
     a, t = to_int(scr.get("신청합계")), to_int(scr.get("총청구금액"))
-    if a is None or t is None:
-        return {"flag": None, "diff": None, "신청합계": a, "총청구금액": t}
-    d = t - a
-    return {"flag": abs(d) >= cfg.get("partial_claim_threshold", 500000), "diff": d, "신청합계": a, "총청구금액": t}
+    ct = parse_claim_text(scr.get("청구내용")) or {}
+    s_claim, s_cost = to_int(scr.get("청구금액")), to_int(scr.get("독촉비용"))
+    interest = ct.get("지연이자합계")
+    if interest is None:
+        interest = sum(it["이자"] for it in ct.get("이자항목") or [])
+    calc = (s_claim + interest - (ct.get("회수금합계") or 0) + s_cost) if s_claim is not None and s_cost is not None and ct else None
+    j = partial_judge(calc, a, bool(ct.get("일부금표기")), cfg) or {}
+    return {"flag": False, "part": bool(ct.get("일부금표기")), "need": bool(j.get("need")), "diff": j.get("gap"),
+            "limit": j.get("limit"), "계산": calc, "신청합계": a, "총청구금액": t}
 
 
 def norm_space(s):
@@ -1832,7 +2204,56 @@ def bc_match(screen, doc, ocr=False):
     return True, "OCR 혼동 글자 보정 " + ", ".join(dict.fromkeys(fixed)) + " (원문 한 번 확인)"
 
 
+def bc_groups(s):
+    return [g for g in re.split(r"[\s\-–—~_.·]+", str(s or "").strip()) if g]
+
+
+def bc_form_issue(screen):
+    """전산 바코드 자체의 오기: 숫자만 있어야 할 묶음(마지막 묶음 빼고)에 O·I·L 같은 영문이 섞임 → 설명 / 없으면 None"""
+    gs = bc_groups(screen)
+    bad = []
+    for g in gs[:-1] if len(gs) > 1 else []:
+        letters = [c for c in g if not c.isdigit()]
+        if letters and len(letters) <= 2 and sum(c.isdigit() for c in g) >= len(g) - 2 and all(c in "OoIlL|" for c in letters):
+            bad += letters
+    if bad:
+        return "전산 번호의 숫자 자리에 영문 " + ", ".join(f"「{c}」" for c in dict.fromkeys(bad)) + " (0·1 을 잘못 친 것)"
+    return None
+
+
+def bc_diff(screen, doc):
+    """전산 ↔ 정본 번호가 어떻게 다른지 사람이 바로 알 수 있게 → 설명 / 모르면 ''"""
+    ga, gb = bc_groups(screen), bc_groups(doc)
+    if len(ga) == len(gb) and [len(g) for g in ga] != [len(g) for g in gb]:
+        return f"자리 수 다름: 전산 {'-'.join(str(len(g)) for g in ga)} / 정본 {'-'.join(str(len(g)) for g in gb)}"
+    a, b = bc_key(screen), bc_key(doc)
+    if len(a) == len(b):
+        pos = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+        if len(pos) == 1:
+            i = pos[0]
+            return f"{i + 1}번째 글자 하나 다름: 전산 「{a[i]}」 · 정본 「{b[i]}」"
+        if len(pos) == 2 and pos[1] == pos[0] + 1 and a[pos[0]] == b[pos[1]] and a[pos[1]] == b[pos[0]]:
+            return f"{pos[0] + 1}·{pos[1] + 1}번째 두 글자 순서 바뀜 (전산 「{a[pos[0]]}{a[pos[1]]}」 · 정본 「{b[pos[0]]}{b[pos[1]]}」)"
+        if len(pos) <= 3:
+            return f"{len(pos)}글자 다름 ({', '.join(str(i + 1) for i in pos)}번째)"
+    elif abs(len(a) - len(b)) == 1:
+        return "한 자리 " + ("빠짐" if len(a) < len(b) else "더 있음") + " (전산 기준)"
+    return ""
+
+
 def cmp_barcode(screen, cands, ocr=False):
+    res, note, hit = _cmp_barcode(screen, cands, ocr)
+    form = bc_form_issue(screen) if screen else None
+    if form and res != OK:
+        return NG, form + (" / " + note if note else ""), hit
+    if res == NG and hit:
+        d = bc_diff(screen, hit)
+        if d:
+            note = d + " / " + note
+    return res, note, hit
+
+
+def _cmp_barcode(screen, cands, ocr=False):
     if not screen:
         return CHK, "전산값 없음", None
     if not cands:
@@ -1930,7 +2351,7 @@ def court_for(addr, court_map):
     a = short_sido(addr or "")
     if re.match(r"세종", a):
         return "세종 세종시", table.get("세종 세종시")
-    m = re.match(rf"({SIDO_RE})\s*(\S+?[시군구])(?:\s*(\S+?구)(?=\s|$))?", a)
+    m = re.match(rf"({SIDO_RE})\s*(\S+?[시군구])(?![시군구])(?:\s*(\S+?구)(?=\s|$))?", a)  # (?!…): 양구군을 「양구」로 끊지 않게
     if not m:
         return None, None
     if m.group(1) == "전남광주":  # 통합특별시: 옛 전남 시·군 / 옛 광주 구 순서로 찾음
@@ -2022,7 +2443,385 @@ def run_checks(scr, cho, jeong, cfg):
     add("독촉비용", scr.get("독촉비용"), "정본 독촉절차비용", j_cost, res)
 
     s_cost, s_total = to_int(scr.get("독촉비용")), to_int(scr.get("총청구금액"))
-    check_interest(add, scr, jeong, s_claim, s_cost, s_total)
+    check_interest(add, scr, jeong, s_claim, s_cost, s_total, cfg)
+    return rows
+
+
+# ─────────────────────────────────────────────────────────────
+# 4-2. OCR 로 읽은 핵심 값 다시 보기 (신뢰도·다시 읽어 대조·주민번호 검증번호)
+#   OCR 이 낮은 신뢰도로 읽었거나, 혼동 글자를 접어서야 맞았거나, 전산과 다르게 읽힌 값은
+#   그 줄만 확대해 RapidOCR · Windows OCR 로 다시 읽는다. 보정 없이 그대로 같은 값이 나와야 「일치」.
+#   못 맞추면 「확인필요」로 남기고, 원문 조각 그림과 읽은 값을 결과에 붙인다.
+# ─────────────────────────────────────────────────────────────
+RRN_WEIGHTS = (2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5)
+
+
+def rrn_check_ok(v):
+    """주민번호 13자리 검증번호가 맞는지 → True / False / None(판단 못 함: 13자리 아님·2020년 이후 출생·외국인).
+    2020-10 이전 발급 번호에만 검증번호 규칙이 있다."""
+    d = _digits(v)
+    if len(d) != 13:
+        return None
+    century = {"1": 1900, "2": 1900, "3": 2000, "4": 2000}.get(d[6])
+    if century is None or century + int(d[:2]) >= 2020:
+        return None
+    s = sum(int(a) * w for a, w in zip(d[:12], RRN_WEIGHTS))
+    return (11 - s % 11) % 10 == int(d[12])
+
+
+def _review_target(row):
+    """OCR 다시 보기 대상 행 → (문서, 종류, 전산 값, 문서 값) 또는 None"""
+    it, doc = row["항목"], str(row.get("비교문서") or "")
+    d = "초본" if doc.startswith("초본") else "정본" if doc.startswith("정본") else None
+    if not d:
+        return None
+    if it == "성명":
+        return d, "name", row.get("전산값"), row.get("문서값")
+    if it == "주민등록번호":
+        return d, "rrn", row.get("전산값"), row.get("문서값")
+    if it == "위변조바코드":
+        return d, "barcode", row.get("전산값"), str(row.get("문서값") or "").split(", ")[0]
+    if it == "독촉비용":
+        return d, "amount", to_int(row.get("전산값")), row.get("문서값")
+    if re.fullmatch(r"지연이자\(\d+\) 정본대조", it):
+        m = re.match(r"\s*([\d,]+)\s*원", str(row.get("전산값") or ""))
+        dm = re.search(r"금\s*([\d,.\s]{3,}?)\s*원", str(row.get("문서값") or ""))
+        return d, "amount", int(m.group(1).replace(",", "")) if m else None, int(_digits(dm.group(1))) if dm and _digits(dm.group(1)) else None
+    return None
+
+
+def _val_key(kind, v, fold=False, n=None):
+    """값 비교 열쇠. fold=True 면 OCR 혼동 글자(O→0, l→1 …)를 접는다 (원문에서 줄을 찾을 때만)"""
+    s = unicodedata.normalize("NFKC", "" if v is None else str(v))
+    if kind == "name":
+        return re.sub(r"[^가-힣A-Za-z]", "", s)
+    if kind == "barcode":
+        k = bc_key(s)
+        return k.translate(BC_FOLD) if fold else k
+    if fold:
+        s = s.translate(OCR_DIGITS)
+    d = re.sub(r"\D", "", s)
+    if kind == "digits":
+        return d
+    if kind == "rrn":
+        return d[:n or 7]
+    return d if kind != "amount" or d != "0" else ""
+
+
+def _rrn_len(doc_v):
+    """문서에 보이는 주민번호 숫자 수 (뒷자리 가림 전까지, 7~13)"""
+    m = re.match(r"[\d\s\-–—~_OoIl]*", unicodedata.normalize("NFKC", str(doc_v or "")))
+    return max(7, min(13, len(re.sub(r"\D", "", (m.group(0) if m else "").translate(OCR_DIGITS)))))
+
+
+def _has_value(kind, text, want, n=None):
+    """다시 읽은 글자에 want(보정 없는 열쇠)가 그대로 있는지. 금액은 숫자 덩어리 하나가 통째로 같아야 함"""
+    if not want:
+        return False
+    if kind == "amount":
+        t = unicodedata.normalize("NFKC", str(text or ""))
+        return any(re.sub(r"\D", "", m) == want for m in re.findall(r"\d[\d,.]*\d|\d", t))
+    return want in _val_key(kind, text, n=99)
+
+
+def _overlap(a, b):
+    if not a or not b:
+        return 0
+    m = difflib.SequenceMatcher(None, a, b).find_longest_match(0, len(a), 0, len(b))
+    return m.size
+
+
+def find_ocr_line(trace, kind, value, n=None):
+    """trace(쪽마다 OCR 조각)에서 value 를 담은 조각·줄 중 신뢰도가 가장 높은 것"""
+    want = _val_key(kind, value, fold=True, n=n)
+    if not want:
+        return None
+    best = None
+    for tr in trace or ():
+        for line in seg_lines(tr["segs"]):
+            keys = [_val_key(kind, s[4], fold=True, n=99) for s in line]
+            cands = [[s] for s, k in zip(line, keys) if want in k]
+            if not cands and want in "".join(keys):
+                part = [s for s, k in zip(line, keys) if k and (k in want or _overlap(k, want) >= min(2, len(k)))]
+                cands = [part or line]
+            for segs in cands:
+                scs = [s[5] for s in segs if s[5] is not None]
+                sc = min(scs) if scs else None
+                rank = (sc if sc is not None else -1, -len(segs))
+                if best is None or rank > best["_rank"]:
+                    best = {"_rank": rank, "page": tr["page"], "variant": tr["variant"], "eng": tr["eng"], "score": sc,
+                            "box": (min(s[0] for s in segs), min(s[1] for s in segs), max(s[2] for s in segs), max(s[3] for s in segs)),
+                            "line": line, "text": " ".join(s[4] for s in line)}
+    return best
+
+
+def _page_img(src, cfg, page_no, variant, cache):
+    k = (page_no, variant)
+    if k not in cache:
+        if "doc" not in cache:
+            cache["doc"] = fitz.open(stream=src, filetype="pdf") if isinstance(src, bytes) else fitz.open(str(src))
+        cache[k] = page_image(cache["doc"][page_no], cfg, variant=variant)
+    return cache[k]
+
+
+RRN_SEG_RE = re.compile(r"[0-9OoIl]{6}\s*[-–—~_]\s*[0-9OoIl]")
+
+
+def _mask_rrn_img(img, line, off):
+    """그림 조각에서 주민번호 뒷자리(성별 숫자 다음)를 흰색으로 가린다 — 글자 위치는 조각 안 비율로 어림"""
+    from PIL import ImageDraw
+    dr = ImageDraw.Draw(img)
+    ox, oy = off
+    prev_open = False
+    for s in sorted(line, key=lambda s: s[0]):
+        x0, y0, x1, y1, t = s[0] - ox, s[1] - oy, s[2] - ox, s[3] - oy, s[4]
+        m = RRN_SEG_RE.search(t)
+        if m and len(t):
+            xs = x0 + (x1 - x0) * m.end() / len(t)
+            dr.rectangle([xs, y0 - 2, x1 + 2, y1 + 2], fill=(255, 255, 255))
+            prev_open = False
+        elif prev_open and re.fullmatch(r"[\s0-9OoIl*]{1,7}", t):
+            dr.rectangle([x0 - 2, y0 - 2, x1 + 2, y1 + 2], fill=(255, 255, 255))
+        prev_open = bool(re.search(r"[0-9OoIl]{6}\s*[-–—~_]\s*[0-9OoIl]?$", t))
+    return img
+
+
+def ocr_crop_uri(img, hit, mark=True):
+    """원문 줄 조각 → data URI (PNG). 읽은 자리는 파란 테두리, 주민번호 뒷자리는 가림"""
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+    line = hit["line"]
+    lx0, ly0 = min(s[0] for s in line), min(s[1] for s in line)
+    lx1, ly1 = max(s[2] for s in line), max(s[3] for s in line)
+    h = max(ly1 - ly0, 10)
+    W, H = img.size
+    box = (max(0, int(lx0 - h)), max(0, int(ly0 - h * 0.6)), min(W, int(lx1 + h)), min(H, int(ly1 + h * 0.6)))
+    c = img.crop(box).convert("RGB")
+    _mask_rrn_img(c, line, box[:2])
+    if mark:
+        x0, y0, x1, y1 = hit["box"]
+        ImageDraw.Draw(c).rectangle([x0 - box[0] - 4, y0 - box[1] - 4, x1 - box[0] + 4, y1 - box[1] + 4], outline=(54, 90, 189), width=3)
+    f = min(1.0, 110 / max(c.size[1], 1), 1400 / max(c.size[0], 1))
+    if f < 1:
+        c = c.resize((max(1, int(c.size[0] * f)), max(1, int(c.size[1] * f))), Image.LANCZOS)
+    buf = io.BytesIO()
+    c.save(buf, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def _crop(img, box, px, py, min_h=0):
+    from PIL import Image
+    x0, y0, x1, y1 = box
+    h = max(y1 - y0, 10)
+    W, H = img.size
+    c = img.crop((max(0, int(x0 - h * px)), max(0, int(y0 - h * py)), min(W, int(x1 + h * px)), min(H, int(y1 + h * py))))
+    f = min(3.0, min_h / h) if min_h else 1
+    if f > 1.05:
+        c = c.resize((int(c.size[0] * f), int(c.size[1] * f)), Image.LANCZOS)
+    return c
+
+
+def ocr_reread(img, hit, cfg):
+    """읽은 자리만 잘라 RapidOCR · Windows OCR 로 다시 읽기 → [{eng, text, score}]
+    RapidOCR: 꼭 맞게 자른 조각(작으면 키움) → 글자 찾기가 못 찾으면 읽기 모델만으로.
+    Windows OCR: 여백을 두고 2배로 키운 조각 (Windows OCR 은 여백·크기가 있어야 잘 읽음)"""
+    import numpy as np
+    out, failed = [], _OCR.setdefault("failed", {})
+    if "rapid" not in failed:
+        try:
+            c = _crop(img, hit["box"], 0.3, 0.15, min_h=40).convert("RGB")
+            segs = _rapid_segs(c)
+            if not segs:
+                r = _rapid()(np.array(c), use_det=False, use_cls=False, use_rec=True, return_word_box=False)
+                segs = [(0, 0, c.size[0], c.size[1], t, round(float(sc), 4)) for t, sc in zip(r.txts or (), r.scores or ()) if t]
+            scs = [x[5] for x in segs if x[5] is not None]
+            out.append({"eng": "rapid", "text": " ".join(str(_ocr_text(segs)).split()), "score": min(scs) if scs else None})
+        except Exception as e:
+            if isinstance(e, ImportError):
+                failed["rapid"] = f"{type(e).__name__}: {e}"
+    if "windows" not in failed:
+        try:
+            t = OCR_ENGINES["windows"](_crop(img, hit["box"], 0.8, 0.45, min_h=80), cfg)
+            out.append({"eng": "windows", "text": " ".join(str(t).split()), "score": None})
+        except Exception as e:
+            if isinstance(e, ImportError) or "미설치" in str(e):
+                failed["windows"] = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
+    return out
+
+
+# OCR 이 서로 헷갈리는 글자 쌍 (바코드처럼 숫자·영문이 섞인 값)
+OCR_CONFUSE = {frozenset(p) for p in ("B8", "O0", "D0", "Q0", "U0", "I1", "L1", "J1", "S5", "Z2", "G6", "A4", "T7")}
+
+
+def _confusable(kind, text, want):
+    """다시 읽은 글자가 want 와 헷갈리는 글자(B↔8, O↔0 …) 한두 자만 다른지"""
+    if kind != "barcode" or not want:
+        return False
+    k = bc_key(text)
+    for i in range(len(k) - len(want) + 1):
+        diff = [(a, b) for a, b in zip(k[i:i + len(want)], want) if a != b]
+        if 0 < len(diff) <= 2 and all(frozenset(d) in OCR_CONFUSE for d in diff):
+            return True
+    return False
+
+
+def ocr_majority(orig_ok, hit, reads, agree, kind, want, min_s, cfg):
+    """세 번 읽은 값(처음 읽기 · RapidOCR 다시 · Windows OCR) 중 두 번 이상이 같으면 그 값으로 봄 → 설명 글 또는 None
+    - 같다고 본 읽기는 모두 신뢰도가 기준 이상이어야 함
+    - 같은 프로그램(RapidOCR)만 두 번 같고 Windows OCR 이 다르면, 그 차이가 헷갈리는 글자(B↔8 등)이거나 못 읽은 경우만
+    - 읽은 횟수가 셋이 안 되면(Windows OCR 없음) 쓰지 않음 — 예전처럼 모두 같아야"""
+    if not cfg.get("ocr_majority", True):
+        return None
+    votes = [{"eng": hit["eng"], "score": hit["score"], "ok": bool(orig_ok), "text": None}] + \
+            [{"eng": r["eng"], "score": r["score"], "ok": any(r is a for a in agree), "text": r["text"]} for r in reads]
+    if len(votes) < 3:
+        return None
+    yes = [v for v in votes if v["ok"]]
+    no = [v for v in votes if not v["ok"]]
+    if len(yes) < 2 or len(yes) <= len(no):
+        return None
+    if any(v["score"] is not None and v["score"] < min_s for v in yes):
+        return None
+    if len({v["eng"] for v in yes}) < 2 and not all(not (v["text"] or "").strip() or _confusable(kind, v["text"], want) for v in no):
+        return None
+    odd = ", ".join(f"{OCR_NAMES.get(v['eng'], v['eng'])}{' 다시' if v['text'] is not None and v['eng'] == 'rapid' else ''}" for v in no)
+    return f"{len(votes)}번 읽어 {len(yes)}번 같음 ({odd}만 다르게 읽음) → 다수결로 일치"
+
+
+def _reads_note(reads):
+    return " · ".join(f"{OCR_NAMES.get(r['eng'], r['eng'])}{' 다시' if r['eng'] == 'rapid' else ''} '{r['text'] or '(못 읽음)'}'"
+                      + (f"({r['score']:.2f})" if r.get("score") is not None else "") for r in reads)
+
+
+def _add_note(row, s):
+    row["비고"] = " · ".join(x for x in (row.get("비고") or "", s) if x)
+
+
+def ocr_review(rows, parsed, cfg):
+    """run_checks 결과 중 OCR 로 읽은 핵심 값을 다시 본다 (rows 를 고쳐 씀)"""
+    min_s = float(cfg.get("ocr_min_score", 0.9) or 0)
+    caches = {}
+    rrn_noted = False
+    for row in rows:
+        tgt = _review_target(row)
+        if not tgt:
+            continue
+        dname, kind, sv, dv = tgt
+        p = parsed.get(dname) or {}
+        res0 = row["결과"]
+        n = _rrn_len(dv) if kind == "rrn" else None
+        # 주민번호 검증번호 (글자층 문서도)
+        chk_doc = chk_scr = None
+        if kind == "rrn":
+            chk_doc, chk_scr = rrn_check_ok(dv), rrn_check_ok(sv)
+            if res0 == NG and chk_doc is False and chk_scr is True:
+                _add_note(row, "문서 쪽 번호는 검증번호가 맞지 않음 → OCR 오인식 가능성 큼")
+            elif res0 == NG and chk_scr is False and chk_doc is True:
+                _add_note(row, "전산 번호의 검증번호가 맞지 않음 → 전산 오기 가능성 큼")
+            elif res0 == OK and chk_scr is False and not rrn_noted:
+                row["결과"] = CHK
+                _add_note(row, "전산 주민번호의 검증번호가 맞지 않음 → 뒷자리 오기 가능성 (2020-10 이전 번호 기준)")
+                rrn_noted = True
+        if not p.get("_ocr") or not p.get("_trace"):
+            if kind == "rrn" and row["결과"] == NG and chk_doc is False and chk_scr is True:
+                row["결과"] = CHK
+            continue
+        hit = find_ocr_line(p["_trace"], kind, dv if dv not in (None, "") else sv, n=n)
+        if hit is None and res0 == OK and sv not in (None, ""):
+            hit = find_ocr_line(p["_trace"], kind, sv, n=n)
+        info = {"eng": OCR_NAMES.get(hit["eng"], hit["eng"]) if hit else None, "score": hit["score"] if hit else None,
+                "page": hit["page"] + 1 if hit else None, "variant": hit["variant"] if hit else None}
+        row["ocr"] = info
+        note = row.get("비고") or ""
+        interest = row["항목"].startswith("지연이자")
+        if interest and res0 != OK:
+            continue  # 이자 행은 원금만 다시 읽는다 — 이율·기산일 때문에 나온 불일치·확인필요는 그대로 둔다
+        folded = res0 == OK and ("보정" in note)
+        low = bool(hit) and hit["score"] is not None and hit["score"] < min_s
+        ocr_chk = res0 == CHK and "OCR" in note
+        always = kind == "barcode"  # 위변조바코드는 자주 틀려서 OCR 로 읽었으면 늘 한 번 더 읽어 대조
+        if not (res0 == NG or folded or low or ocr_chk or always):
+            continue
+        if not hit:
+            if folded:
+                row["결과"] = CHK
+                _add_note(row, "OCR 혼동 글자를 접어야만 맞음 → 원문 확인")
+            continue
+        key = id(p)
+        if key not in caches:
+            caches[key] = {}
+        try:
+            img = _page_img(p["_src"], cfg, hit["page"], hit["variant"], caches[key])
+            info["crop"] = ocr_crop_uri(img, hit)
+            reads = ocr_reread(img, hit, cfg) if cfg.get("ocr_crosscheck", True) else []
+        except Exception as e:
+            img, reads = None, []
+            info["error"] = f"{type(e).__name__}: {str(e)[:80]}"
+        info["reads"] = reads
+        win_off = cfg.get("ocr_crosscheck", True) and "windows" in _OCR.get("failed", {})
+        info["win"] = not win_off
+        win_note = " · Windows OCR 대조 못 함 (이 PC에 한국어 Windows OCR 없음)" if win_off else ""
+        want = _val_key(kind, sv, n=n)
+        agree = [r for r in reads if _has_value(kind, r["text"], want)]
+        all_agree = bool(reads) and len(agree) == len(reads)
+        indep = [r for r in agree if r["eng"] != hit["eng"]]
+        same_hi = [r for r in agree if r["eng"] == hit["eng"] and (r["score"] is None or r["score"] >= min_s)]
+        strong = all_agree and bool(indep)
+        weak = all_agree and bool(same_hi) and not any(r["eng"] != hit["eng"] for r in reads)
+        sc = f"신뢰도 {hit['score']:.2f}" if hit["score"] is not None else ""
+        how = _reads_note(reads) + win_note
+        maj = ocr_majority(res0 == OK and not folded and not low, hit, reads, agree, kind, want, min_s, cfg)
+        if always and res0 == OK and not (folded or low):
+            if strong or weak:
+                _add_note(row, f"바코드는 한 번 더 읽어 같음 확인 ({how})")
+                info["verdict"] = "다시 읽어 확인"
+            elif maj:
+                _add_note(row, f"바코드 {maj} ({how})")
+                info["verdict"] = "다수결 확인"
+                row["majority"] = True
+            else:
+                row["결과"] = CHK
+                _add_note(row, f"바코드를 다시 읽으니 다르게 나옴 → 원문 확인 ({how or '다시 읽어 대조 못 함'})")
+                info["verdict"] = "읽을 때마다 다름"
+            continue
+        if strong or (weak and res0 != NG):
+            row["결과"] = OK
+            why = ("처음 읽은 값이 전산과 달랐으나" if res0 == NG else
+                   "혼동 글자를 접어야 맞았으나" if folded else f"OCR {sc} 낮았으나" if low else "OCR 값이 애매했으나")
+            row["비고"] = f"{why} 그 줄을 다시 읽어 전산 값과 같음 확인 ({how})"
+            info["verdict"] = "다시 읽어 확인"
+        elif maj:
+            row["결과"] = OK
+            row["비고"] = f"{maj} ({how})"
+            info["verdict"] = "다수결 확인"
+            row["majority"] = True
+        elif res0 == NG and agree:
+            row["결과"] = CHK
+            _add_note(row, f"다시 읽으니 전산 값과 같게 나옴 → 원문 확인 ({how})")
+            info["verdict"] = "읽을 때마다 다름"
+        elif res0 == NG:
+            if kind == "rrn" and chk_doc is False and chk_scr is True:
+                row["결과"] = CHK
+            if reads:
+                _add_note(row, f"다시 읽은 값: {how}")
+            info["verdict"] = "다시 읽어도 다름"
+        else:
+            row["결과"] = CHK
+            if folded:  # 원래 메모의 「(원문 한 번 확인)」을 이 판정으로 바꿔 씀
+                row["비고"] = re.sub(r"\s*\(원문 한 번 확인\)", "", note)
+                why = "보정 없이 다시 읽어도 전산 값이 안 나옴"
+            else:
+                why = f"OCR {sc} 낮음" if low else "OCR 값 애매"
+            _add_note(row, f"{why} → 원문 확인" + (f" (다시 읽은 값: {how})" if reads else " (다시 읽어 대조 못 함)"))
+            info["verdict"] = "확인 필요"
+    for c in caches.values():
+        d = c.pop("doc", None)
+        if d is not None:
+            try:
+                d.close()
+            except Exception:
+                pass
     return rows
 
 
@@ -2057,15 +2856,16 @@ def print_rows(rows):
 REPORT_GROUPS = [
     ("대상자", ["성명(초본)", "성명(정본)", "주민등록번호(초본)", "주민등록번호(정본)"]),
     ("사건·문서", ["법조치키", "위변조바코드", "관할법원", "집행권원 서류명"]),
-    ("제3채무자", ["제3채무자 중복", "법조치세부", "공소청", "공소청 관할", "공소청 주소", "관할세무서", "등기부", "제3채무자 검토"]),
-    ("금액", ["독촉비용", "청구내용 청구금", "청구내용 독촉비용", "총청구금액", "청구내용 합계"]),
+    ("제3채무자", ["제3채무자 중복", "법조치세부", "공소청", "공소청 관할", "공소청 주소", "관할세무서", "등기부", "안분금액 합계", "제3채무자 기재", "제3채무자 검토"]),
+    ("금액", ["독촉비용", "청구내용 청구금", "청구내용 독촉비용", "총청구금액", "청구내용 합계", "청구내용 일부금", "일부금 판정"]),
     ("이자", ["지연이자 합계", "지연이자 기간연속", "이자 종료일", "정본 이자조항", "지연이자", "청구내용"]),
 ]
 SHORT_HEAD = {"성명(초본)": "성명\n초본", "성명(정본)": "성명\n정본", "주민등록번호(초본)": "주민번호\n초본",
               "주민등록번호(정본)": "주민번호\n정본", "초본주소": "초본\n주소", "법조치키": "법조치키\n화면",
               "위변조바코드": "위변조\n바코드", "제3채무자 중복": "제3채무자\n중복", "관할법원": "관할\n법원", "청구금액": "청구\n금액", "독촉비용": "독촉\n비용",
               "청구내용 청구금": "청구내용\n청구금", "청구내용 독촉비용": "청구내용\n독촉비용", "총청구금액": "총청구\n금액",
-              "청구내용 합계": "청구내용\n합계", "지연이자 합계": "지연이자\n합계", "지연이자 기간연속": "이자\n기간연속",
+              "청구내용 합계": "청구내용\n합계", "청구내용 일부금": "청구내용\n일부금", "일부금 판정": "일부금\n판정",
+              "안분금액 합계": "안분금액\n합계", "지연이자 합계": "지연이자\n합계", "지연이자 기간연속": "이자\n기간연속",
               "이자 종료일": "이자종료일\n=승인요청일", "정본 이자조항": "정본\n이자조항", "지연이자": "지연이자\n해석", "청구내용": "청구\n내용"}
 MARK = {OK: "○", NG: "✕", CHK: "△"}
 XL = dict(navy="1F2A44", line="D9DEE7", sub="64748B", band="EEF2F8",
@@ -2082,7 +2882,8 @@ SHORT_ERR = {"독촉비용": "독촉비용 오류", "제3채무자 중복": "제
              "이자 종료일": "이자 종료일 오류", "지연이자 합계": "이자합계 오류", "지연이자 기간연속": "이자기간 오류",
              "정본 이자조항": "이자 미청구", "법조치세부": "법조치세부 오류", "공소청": "공소청 오류", "공소청 관할": "공소청 관할오류", "공소청 주소": "공소청 주소오류",
              "관할세무서": "관할세무서 오류", "등기부": "등기부 오류", "집행권원 서류명": "집행권원 서류명 누락", "초본 파일": "초본 파일 오류", "정본 파일": "정본 파일 오류",
-             "청구내용 청구금": "청구내용 청구금 오류", "청구내용 독촉비용": "청구내용 독촉비용 오류", "청구내용 합계": "청구내용 합계 오류"}
+             "청구내용 청구금": "청구내용 청구금 오류", "청구내용 독촉비용": "청구내용 독촉비용 오류", "청구내용 합계": "청구내용 합계 오류",
+             "제3채무자 기재": "제3채무자 기재 오류"}
 
 # 오류 요약의 고정 분류번호. 건마다 발견 순서가 달라도 같은 오류는 항상 같은 번호·문구를 사용한다.
 FIXED_ERROR_RESULT = {
@@ -2092,6 +2893,10 @@ FIXED_ERROR_RESULT = {
     "집행권원 서류명": "5. 집행권원 서류명 미기입",
     "제3채무자 중복": "6. 제3채무자 중복청구",
     "법조치세부": "7. 법조치세부 오선택",
+    "안분금액 합계": "8. 안분금액 합계 오류",
+    "일부금 판정": "9. 일부금청구 확인",
+    "청구내용 일부금": "9. 일부금청구 확인",
+    "제3채무자 기재": "10. 제3채무자 기재 오류",
 }
 PARTIAL_CLAIM_RESULT = "9. 일부금청구 확인"
 
@@ -2506,6 +3311,41 @@ def fill_case_url(tpl, key, dkey):
     return tpl.replace("{법조치키}", str(key)).replace("{채무자키}", str(dkey or ""))
 
 
+# ── 한 리스트에 채권이 섞인 경우 (예전: 첫 건 채권으로 모두 엶) ──
+NOT_OPEN = "화면이 뜨지 않음"   # wait_case_page 가 이 건 화면을 못 띄웠을 때 오류 글에 넣는 말
+CASE_BOOK = {}   # 법조치키 → case_urls 번호: 목록 채권이 아닌 다른 채권에서 열린 건 (다시 검수·고치기도 그 채권으로)
+_BOOK_HITS = {}  # case_urls 번호 → 다른 채권으로 열린 수 (많이 열린 채권부터 열어 봄)
+
+
+def _ro(word):
+    """「…」(으)로 — 받침 있으면 「으로」, 없거나 ㄹ 받침이면 「로」 (hub._ro 와 같음)"""
+    c = str(word or "").strip()[-1:] or "가"
+    if "가" <= c <= "힣":
+        return "로" if (ord(c) - 0xAC00) % 28 in (0, 8) else "으로"
+    return "으로" if c in "013678" else "로"
+
+
+def cfg_for_case(cfg, key):
+    """이 건에 쓸 설정 — 다른 채권에서 열린 건이면 그 채권(양식·주소 틀)으로"""
+    j = CASE_BOOK.get(str(key))
+    return cfg if j is None or j == int(cfg.get("case_url_i") or 0) else dict(cfg, case_url_i=j)
+
+
+def other_books(cfg, key, url):
+    """목록 채권 말고 열어 볼 채권들 → [(번호, 이름, 주소)] — 다른 채권으로 많이 열린 순"""
+    urls = cfg.get("case_urls") or DEFAULT_CONFIG["case_urls"]
+    cur = int(cfg.get("case_url_i") or 0)
+    m = re.search(r"debtorId=([^&#]+)|[?&]ck=([^&#]+)", url or "")
+    dk = (LIST_EXTRA.get(str(key)) or {}).get("채무자키") or (m and (m.group(1) or m.group(2))) or ""
+    order = sorted((j for j in range(len(urls)) if j != cur), key=lambda j: -_BOOK_HITS.get(j, 0))
+    out = []
+    for j in order:
+        tpl = urls[j].get("tpl") or ""
+        if "{법조치키}" in tpl and ("{채무자키}" not in tpl or dk):
+            out.append((j, urls[j].get("name", ""), fill_case_url(tpl, key, dk)))
+    return out
+
+
 def _sheets_xlsx_raw(path):
     """서식(셀 스타일)을 읽지 않고 값만 — 회사 리스트처럼 서식이 깨진 엑셀도 열린다 (하이퍼링크는 못 읽음)"""
     import posixpath
@@ -2676,6 +3516,10 @@ def wait_case_page(page, key, cfg):
     """URL 이동 후 해당 법조치 화면이 뜨고 값이 채워질 때까지 대기"""
     deadline = dt.datetime.now().timestamp() + cfg["batch_page_timeout"]
     best = (None, None, None, -1)
+    # 화면에 「법조치 : 번호」 글자가 없는 화면이면 주소의 caseId 로 이 건인지 본다
+    # (예전엔 글자가 없으면 값이 다 채워져도 batch_page_timeout(40초)을 꽉 채워 기다렸음)
+    um = re.search(r"caseId=(\d+)", getattr(page, "url", "") or "")
+    url_key = um.group(1) if um else None
     while dt.datetime.now().timestamp() < deadline:
         for fr in page.frames:
             try:
@@ -2690,11 +3534,13 @@ def wait_case_page(page, key, cfg):
             n = sum(1 for v in data.values() if v)
             if n > best[3]:
                 best = (data, fr, shown, n)
-            if n >= 5 and (not key or shown == key):
-                return data, fr, shown
+            if n >= 5 and (not key or shown == key or (shown is None and url_key == str(key))):
+                return data, fr, shown or url_key
         page.wait_for_timeout(500)
     if best[0] is None:
-        raise RuntimeError(f"'{cfg['page_keyword']}' 화면이 뜨지 않음 (로그인 만료 또는 URL 확인)")
+        raise RuntimeError(f"'{cfg['page_keyword']}' {NOT_OPEN} (로그인 만료 또는 URL 확인)")
+    if key and best[2] and best[2] != str(key):   # 다른 건 화면이 떠 있음 — 그 건을 이 건으로 검수하면 안 됨
+        raise RuntimeError(f"{key} {NOT_OPEN} (화면은 법조치 {best[2]})")
     return best[0], best[1], best[2]
 
 
@@ -2707,6 +3553,7 @@ DEFAULT_REFERENCE = {
     "_설명": "prosecution_addresses: 공소청명→송달주소 / tax_office_map: '시도 시군구'→관할세무서. 채워 넣으면 자동 검수됩니다.",
     "prosecution_addresses": {"예시) 새로생긴공소청": "주소 (내장 기준표에 없는 곳만 추가)"},
     "tax_office_map": {"예시) 부산 남구": "부산진세무서"},
+    "company_renamed": {"예시) 옛회사이름": "지금 등기부 상호 (제3채무자명에 옛 이름을 쓰면 불일치)"},
 }
 # 법조치세부 구성요소 → 제3채무자 이름에 들어가는 낱말 (config.json 의 third_type_keywords 로 수정 가능)
 THIRD_TYPE_KEYWORDS = {
@@ -2746,11 +3593,189 @@ _TAX_BY_OFFICE = {
     "창원지방공소청": "통영 창원 진주 마산 거창 김해",
     "전주지방공소청": "전주 익산 북전주 남원 군산 정읍",
     "의정부지방공소청": "포천 의정부 동고양 남양주 구리 고양 파주",
-    "인천지방공소청": "연수 서인천 북인천 부평 부천 남인천 남부천 김포 계양 남동 인천",
+    "인천지방공소청": "연수 서인천 부평 부천 남부천 김포 계양 남동 인천",
     "울산지방공소청": "울산 양산 동울산",
     "제주지방공소청": "제주",
 }
 TAX_PROSECUTION = {f"{t}세무서": o for o, ts in _TAX_BY_OFFICE.items() for t in ts.split()}
+# 이름이 바뀐 세무서 (국세청 각 세무서 연혁) — 전산에 옛 이름이 있으면 「옛 이름」으로 잡음
+# 금융회사 옛 이름·브랜드 이름 (제3채무자명은 등기부 상호 그대로 써야 함)
+#   renamed: 지금은 다른 이름 → 불일치 / brand: 광고 이름이라 상호와 다름 → 확인필요 / maybe: 바뀌었을 수 있음 → 확인필요
+#   기준표(reference.json) 「company_renamed」 에 {"옛 이름": "새 이름"} 을 보태면 불일치로 같이 봄
+COMPANY_NAMES = [
+    # (옛·잘못 쓰는 이름들, 지금 상호, 바뀐 때, 종류)
+    (("한국외환은행", "외환은행"), "주식회사 하나은행", "2015-09", "renamed"),
+    (("KEB하나은행", "케이이비하나은행"), "주식회사 하나은행", "2020-02", "renamed"),
+    (("서울은행",), "주식회사 하나은행", "2002-12", "renamed"),
+    (("대구은행", "DGB대구은행", "디지비대구은행"), "주식회사 아이엠뱅크", "2024-06", "renamed"),
+    (("조흥은행",), "주식회사 신한은행", "2006-04", "renamed"),
+    (("한미은행",), "한국씨티은행", "2004-11", "renamed"),
+    (("제일은행", "SC제일은행", "한국스탠다드차타드제일은행", "에스씨제일은행"), "한국스탠다드차타드은행", "2012-01", "brand"),
+    (("씨티은행",), "한국씨티은행", "", "brand"),
+    (("KB국민은행", "케이비국민은행"), "주식회사 국민은행", "", "brand"),
+    (("NH농협은행", "엔에이치농협은행"), "농협은행 주식회사", "", "brand"),
+    (("IBK기업은행", "기업은행", "아이비케이기업은행"), "중소기업은행", "", "brand"),
+    (("iM뱅크", "IM뱅크"), "주식회사 아이엠뱅크", "", "brand"),
+    (("Sh수협은행",), "수협은행", "", "brand"),
+    (("신한금융투자",), "신한투자증권 주식회사", "2023-01", "renamed"),
+    (("미래에셋대우", "대우증권", "케이디비대우증권", "KDB대우증권"), "미래에셋증권 주식회사", "2021-03", "renamed"),
+    (("KTB투자증권", "케이티비투자증권"), "다올투자증권 주식회사", "2022-03", "renamed"),
+    (("동양증권", "동양종합금융증권"), "유안타증권 주식회사", "2014-10", "renamed"),
+    (("이베스트투자증권",), "LS증권 주식회사", "2024", "maybe"),
+    (("하이투자증권",), "아이엠증권 주식회사", "2024", "maybe"),
+    (("동부화재해상보험", "동부화재"), "DB손해보험 주식회사", "2017-11", "renamed"),
+    (("동부생명보험", "동부생명"), "DB생명보험 주식회사", "2017-11", "renamed"),
+    (("LIG손해보험", "엘아이지손해보험"), "KB손해보험 주식회사", "2015-06", "renamed"),
+    (("신한생명보험", "신한생명"), "신한라이프생명보험 주식회사", "2021-07", "renamed"),
+    (("오렌지라이프생명보험", "오렌지라이프", "ING생명보험", "아이엔지생명보험"), "신한라이프생명보험 주식회사", "2021-07", "renamed"),
+    (("KB생명보험", "케이비생명보험", "푸르덴셜생명보험"), "KB라이프생명보험 주식회사", "2023-01", "renamed"),
+    (("PCA생명보험", "피씨에이생명보험"), "미래에셋생명보험 주식회사", "2018-03", "renamed"),
+    (("알리안츠생명보험",), "에이비엘생명보험 주식회사", "2017", "renamed"),
+    (("현대라이프생명보험", "현대라이프"), "푸본현대생명보험 주식회사", "2018-09", "renamed"),
+    (("하나HSBC생명보험",), "하나생명보험 주식회사", "2013", "renamed"),
+    (("대한화재해상보험", "대한화재"), "롯데손해보험 주식회사", "2008", "renamed"),
+    (("신동아화재해상보험", "신동아화재"), "한화손해보험 주식회사", "2009", "renamed"),
+    (("그린손해보험",), "MG손해보험 주식회사", "2013", "renamed"),
+    (("더케이손해보험",), "하나손해보험 주식회사", "2020-06", "renamed"),
+    (("외환카드", "하나SK카드", "하나에스케이카드"), "하나카드 주식회사", "2014-12", "renamed"),
+    (("LG카드", "엘지카드"), "신한카드 주식회사", "2007-10", "renamed"),
+]
+
+
+def company_name_issue(name, extra=None):
+    """제3채무자명이 옛 이름·브랜드 이름이면 → (결과, 설명) / 아니면 None"""
+    nn = norm_company(name)
+    if not nn:
+        return None
+    for old, new in (extra or {}).items():
+        if norm_company(old) == nn:
+            return NG, f"옛 이름 「{name}」 — 지금 상호 「{new}」 (기준표)"
+    for olds, new, since, kind in COMPANY_NAMES:
+        if nn in {norm_company(o) for o in olds}:
+            when = (f"{since[:4]}년 {int(since[5:])}월부터 " if len(since) >= 7 else f"{since}년부터 " if since else "")
+            if kind == "renamed":
+                return NG, f"옛 이름 「{name}」 — {when}「{new}」"
+            if kind == "maybe":
+                return CHK, f"「{name}」은 {when}「{new}」로 바뀌었을 수 있음 — 등기부 상호 확인"
+            return CHK, f"「{name}」은 광고 이름 — 등기부 상호는 「{new}」"
+    return None
+
+
+def _rep_key(s):
+    return re.sub(r"[\s,·./]", "", unicodedata.normalize("NFKC", s or ""))
+
+
+class ThirdHistory:
+    """여러 건에 걸친 제3채무자 기재 기록 → 같은 회사인데 이 건만 주소·대표자·이름 글자가 다르면 확인필요.
+    파일: {정규화한 이름: {법조치키: [이름, 송달주소, 대표자]}} — 같은 건을 다시 보면 덮어씀(두 번 세지 않음)"""
+    MIN = 5        # 이만큼 다른 건이 있어야 비교
+    SHARE = 0.7    # 가장 많이 쓴 값이 이 비율 이상일 때만 「다수」로 봄
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.lock = threading.Lock()
+        try:
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+        except Exception:
+            self.data = {}
+
+    def _save(self):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    @staticmethod
+    def _major(vals, keyf):
+        cnt, raw = {}, {}
+        for v in vals:
+            k = keyf(v)
+            if k:
+                cnt[k] = cnt.get(k, 0) + 1
+                raw.setdefault(k, v)
+        if not cnt:
+            return None, 0, 0, cnt
+        top = max(cnt, key=cnt.get)
+        return raw[top], cnt[top], sum(cnt.values()), cnt
+
+    def check(self, thirds, key):
+        """→ [(결과, 설명)] (문제만)"""
+        out = []
+        key = str(key or "")
+        with self.lock:
+            for t in thirds:
+                nn = norm_company(t["name"])
+                if not nn or "대한민국" in t["name"]:
+                    continue
+                others = {k: v for k, v in (self.data.get(nn) or {}).items() if k != key}
+                if len(others) < self.MIN:
+                    # 처음 보는 이름인데 자주 쓰는 이름과 한두 글자만 다르면 오타일 수 있음
+                    best = None
+                    for on, rows in self.data.items():
+                        n_on = len({k for k in rows if k != key})
+                        if on == nn or n_on < self.MIN or abs(len(on) - len(nn)) > 2:
+                            continue
+                        r = difflib.SequenceMatcher(None, on, nn).ratio()
+                        if r >= 0.85 and (best is None or r > best[0]):
+                            best = (r, next(iter(rows.values()))[0], n_on)
+                    if best:
+                        out.append((CHK, f"「{t['name']}」 — 다른 건 {best[2]}건은 「{best[1]}」 (글자 확인)"))
+                    continue
+                for label, idx, keyf, mine in (("송달주소", 1, norm_addr, t.get("address")), ("대표자", 2, _rep_key, t.get("rep"))):
+                    if not keyf(mine or ""):
+                        continue
+                    top, c, n, cnt = self._major([v[idx] for v in others.values()], keyf)
+                    if top is None or n < self.MIN or c < n * self.SHARE:
+                        continue
+                    if keyf(mine) != keyf(top) and cnt.get(keyf(mine), 0) <= max(1, n // 10):
+                        out.append((CHK, f"{t['name']} {label} 「{mine}」 — 다른 건 {n}건 중 {c}건은 「{top}」"))
+        return out
+
+    def add(self, thirds, key):
+        key = str(key or "")
+        if not key:
+            return
+        with self.lock:
+            for t in thirds:
+                nn = norm_company(t["name"])
+                if nn and "대한민국" not in t["name"]:
+                    self.data.setdefault(nn, {})[key] = [t["name"], t.get("address") or "", t.get("rep") or ""]
+            try:
+                self._save()
+            except Exception:
+                pass
+
+
+_HIST = {}
+
+
+def third_history():
+    p = BASE_DIR / "제3채무자기록.json"
+    if str(p) not in _HIST:
+        _HIST[str(p)] = ThirdHistory(p)
+    return _HIST[str(p)]
+
+
+def third_info_rows(thirds, key, cfg, ref=None, hist=None):
+    """제3채무자 기재: 옛 이름·브랜드 이름 + 다른 건과 다른 주소·대표자·이름 글자 → 행 하나"""
+    others = [t for t in (thirds or []) if t.get("name") and "대한민국" not in t["name"]]
+    if not others:
+        return None
+    hist = hist if hist is not None else third_history()
+    found = []
+    for t in others:
+        r = company_name_issue(t["name"], (ref or {}).get("company_renamed"))
+        if r:
+            found.append(r)
+    found += hist.check(others, key)
+    hist.add(others, key)
+    names = ", ".join(t["name"] for t in others)
+    if not found:
+        return names, None, (OK, f"{len(others)}곳 — 옛 이름 없음, 다른 건 기록과 같음")
+    res = NG if any(r == NG for r, _ in found) else CHK
+    return names, None, (res, " / ".join(dict.fromkeys(n for _, n in found)))
+
+
+TAX_RENAMED = {"북인천세무서": ("부평세무서", "2022-04"), "남인천세무서": ("남동세무서", "2022-04")}
 # 관할법원(지방법원 이름 앞부분) → 공소청
 COURT_PROSECUTION = {"서울중앙": "서울광역공소청", "서울동부": "서울광역공소청", "서울남부": "서울광역공소청", "서울북부": "서울광역공소청",
                      "서울서부": "서울광역공소청", "수원": "수원광역공소청", "부산": "부산광역공소청", "대전": "대전광역공소청",
@@ -2760,9 +3785,223 @@ COURT_PROSECUTION = {"서울중앙": "서울광역공소청", "서울동부": "�
 
 
 def prosecution_for_court(court):
-    """관할법원 → 공소청 (예: 광주지방법원 목포지원 → 광주광역공소청)"""
+    """관할법원 → 공소청 (예: 광주지방법원 목포지원 → 광주광역공소청, 서울○○지방법원 → 서울광역공소청)
+    시·군법원(「영암군법원」처럼 지방법원 이름 없이)은 그 시·군을 맡는 지방법원으로 → 그 공소청 (현업 확인)"""
     m = re.match(r"\s*([가-힣]+?)지(?:방법원|법)", court or "")
-    return COURT_PROSECUTION.get(m.group(1)) if m else None
+    if m:
+        return COURT_PROSECUTION.get(m.group(1))
+    m = re.match(r"\s*([가-힣]+?[시군])\s*법원", court or "")
+    if not m:
+        return None
+    offs = {prosecution_for_court(c) for k, c in COURT_MAP.items() if len(k.split()) > 1 and k.split()[1] == m.group(1)}
+    offs.discard(None)
+    return offs.pop() if len(offs) == 1 else None   # 고성군(강원·경남)처럼 둘이면 모름
+
+
+# ── 채권별 검수 양식 (제3채무자명 · 소관 칸 모양) ──
+def form_for(cfg):
+    """지금 채권의 검수 양식 → (채권 이름, {tax_name, tax_sogwan, pros_name})  비운 칸은 「기본」 → 프로그램 기본값"""
+    urls = cfg.get("case_urls") or []
+    i = cfg.get("case_url_i") or 0
+    name = urls[i]["name"] if 0 <= i < len(urls) else ""
+    forms = cfg.get("book_forms") or {}
+    f = dict(DEFAULT_FORM)
+    for src in (forms.get("기본") or {}, form_sets(cfg).get(form_set_for(cfg, name)) or {}, forms.get(name) or {}):
+        f.update({k: v for k, v in src.items() if k in DEFAULT_FORM and v is not None and str(v).strip() != ""})
+    if (forms.get(name) or {}).get("tax_sogwan") == "-":  # 「-」 = 소관 칸 보지 않음
+        f["tax_sogwan"] = ""
+    return name, f
+
+
+def form_alts(tpl):
+    return [t.strip() for t in re.split(r"\s+/\s+|\n", tpl or "") if t.strip()]
+
+
+def form_regex(tpl):
+    """'대한민국(소관:{세무서})' → 띄어쓰기·전각 괄호·콜론 차이는 봐주는 정규식 (이름은 x 묶음)"""
+    out = []
+    for part in re.split(r"(\{세무서\}|\{공소청\})", tpl):
+        if part == "{세무서}":
+            out.append(r"(?P<x>[가-힣A-Za-z]+?세무서)")
+        elif part == "{공소청}":
+            out.append(r"(?P<x>[가-힣A-Za-z]+?(?:공소청|검찰청))")
+        else:
+            for ch in part:
+                if ch.isspace():
+                    continue
+                out.append({"(": r"\s*[(（]\s*", ")": r"\s*[)）]\s*", ":": r"\s*[:：]\s*"}.get(ch, re.escape(ch) + r"\s*"))
+    return re.compile(r"\s*" + "".join(out) + r"\s*$")
+
+
+def form_match(value, tpl):
+    """값이 양식(여러 개면 그중 하나)에 맞으면 들어간 이름, 아니면 None"""
+    for t in form_alts(tpl):
+        m = form_regex(t).match(value or "")
+        if m:
+            return m.groupdict().get("x") or ""
+    return None
+
+
+def form_ok(value, tpl, inner):
+    """값이 양식에 맞고, 양식의 {세무서}·{공소청} 자리에 inner 가 들어 있는지"""
+    for t in form_alts(tpl):
+        m = form_regex(t).match(value or "")
+        if m and (m.groupdict().get("x") is None or norm_space(m.group("x")) == norm_space(inner or "")):
+            return True
+    return False
+
+
+def form_example(tpl, name):
+    t = form_alts(tpl)
+    return t[0].replace("{세무서}", name).replace("{공소청}", name) if t else ""
+
+
+# ── 주소 → 관할 세무서 (국세청 「세무서 관할구역」 전국 표, app/core/tax_offices.json) ──
+TAX_TABLE_PATH = Path(__file__).with_name("tax_offices.json")
+
+
+def load_tax_table(path=TAX_TABLE_PATH):
+    """{'시도 시군구[ 구]': 세무서 또는 {동이름: 세무서, '*': 나머지 세무서}}"""
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))["offices"]
+    table = {}
+    for office, areas in spec.items():
+        for area in areas:
+            key, _, dongs = area.partition(":")
+            key = key.strip()
+            if not _:
+                table[key] = office
+                continue
+            d = table.setdefault(key, {})
+            for dn in dongs.split():
+                d[dn] = office
+    return table
+
+
+try:
+    TAX_TABLE = load_tax_table()
+except Exception:  # 표 파일이 없거나 깨져도 검수는 돈다 (그 항목만 확인필요)
+    TAX_TABLE = {}
+
+# 도로명 → 동 (동마다 세무서가 갈리는 시군구만, 행정안전부 도로명주소 DB로 만듦 — dev/build_road_dong.py)
+ROAD_DONG_PATH = Path(__file__).with_name("road_dong.json")
+try:
+    ROAD_DONG = json.loads(ROAD_DONG_PATH.read_text(encoding="utf-8"))["roads"]
+except Exception:
+    ROAD_DONG = {}
+
+
+def road_dong(key, rest, roads=None):
+    """주소의 도로명·건물번호 → 「법정동 행정동」 (표에 없으면 None). '테헤란로 7길' 처럼 띄어 쓴 것도 붙여 봄"""
+    tbl = (ROAD_DONG if roads is None else roads).get(key)
+    if not tbl:
+        return None
+    t = re.sub(r"(\S)\s+(\d+(?:번)?길)", r"\1\2", rest or "")
+    # 건물번호 뒤에 가·동·길 등이 붙으면 번호가 아님 (「을지로6가」 → 을지로 6 아님)
+    for m in re.finditer(r"([가-힣0-9]+(?:로|길))\s*(?:지하\s*)?(\d+)(?:\s*-\s*(\d+))?(?![가-힣\d])", t):
+        v = tbl.get(m.group(1))
+        if v is None:
+            continue
+        if isinstance(v, str):
+            return v
+        no = m.group(2) + (f"-{m.group(3)}" if m.group(3) and m.group(3) != "0" else "")
+        if no in v:
+            return v[no]
+        same = {d for k, d in v.items() if k.split("-")[0] == m.group(2)}
+        if len(same) == 1:
+            return same.pop()
+    return None
+
+
+def dong_stem(tok):
+    """'역삼1동'→'역삼', '심곡본동'→'심곡본', '봉담읍'→'봉담', '을지로3가'→'을지로3가' (동·읍·면·가가 아니면 None)"""
+    tok = re.sub(r"\s", "", tok or "")
+    if re.fullmatch(r"[가-힣]+\d*가", tok):
+        return tok
+    m = re.fullmatch(r"([가-힣]+?)(?:제?\d+)?(?:동|읍|면)", tok)
+    return m.group(1) if m else None
+
+
+def tax_office_for(addr, extra=None, table=None):
+    """주소 → {'key': 시도 시군구, 'office': 세무서 또는 None, 'cands': 후보 세무서들, 'dong': 판단에 쓴 동}
+    동마다 세무서가 갈리는 곳(강남구 등)은 주소의 동·읍·면으로 고르고, 동을 모르면 후보만 돌려준다."""
+    table = TAX_TABLE if table is None else table
+    out = {"key": None, "office": None, "cands": [], "dong": None}
+    a = short_sido(addr or "")
+    if re.match(r"세종", a):
+        keys, rest = ["세종 세종시"], a
+    else:
+        m = re.match(rf"({SIDO_RE})\s*(\S+?[시군구])(?![시군구])(?:\s*(\S+?구)(?=[\s,(]|$))?", a)
+        if not m:
+            return out
+        si = m.group(2).replace("특례시", "시")
+        sidos = ("전남", "광주") if m.group(1) == "전남광주" else (m.group(1),)
+        keys = [f"{s} {si} {m.group(3)}" for s in sidos if m.group(3)] + [f"{s} {si}" for s in sidos]
+        rest = a[m.end(2):]
+    extra = {k: v for k, v in (extra or {}).items() if not k.startswith("예시")}
+    hit = next((k for k in keys if k in extra), None)
+    if hit:
+        return {**out, "key": hit, "office": extra[hit], "cands": [extra[hit]]}
+    hit = next((k for k in keys if k in table), None)
+    out["key"] = hit or keys[-1]
+    if not hit:  # 구가 있는 시인데 주소에 구가 없음 (예: 경기 고양시 …) → 그 시의 세무서들이 후보
+        subs = [o for k in keys for kk, o in table.items() if kk.startswith(k + " ")]
+        flat = [x for o in subs for x in ([o] if isinstance(o, str) else o.values())]
+        return {**out, "cands": list(dict.fromkeys(flat))}
+    v = table[hit]
+    if isinstance(v, str):
+        return {**out, "office": v, "cands": [v]}
+    cands = list(dict.fromkeys(v.values()))
+
+    def pick(stems):
+        """동 이름들 → (세무서, 쓴 동) / 못 고르면 None"""
+        for s in stems:
+            if s in v and s != "*":
+                return v[s], s
+        for s in stems:  # 행정동 이름(반포본동·잠실본동 …)은 앞부분으로
+            pre = {o for k, o in v.items() if k != "*" and len(k) >= 2 and s.startswith(k)}
+            if len(pre) == 1:
+                return pre.pop(), s
+        if stems and "*" in v:  # 동은 읽었는데 따로 적힌 동이 아님 → 나머지 세무서
+            return v["*"], stems[0]
+        return None
+
+    written = pick([s for s in (dong_stem(t) for t in re.split(r"[\s,()]+", rest)) if s])
+    rd = road_dong(hit, rest)   # 도로명·건물번호 → 동 (행정안전부 도로명주소 DB) — 주소에 동이 없어도 하나로
+    by_road = pick([s for s in (dong_stem(t) for t in rd.split()) if s]) if rd else None
+    if by_road and written and by_road[0] != written[0]:
+        # 적힌 동과 도로명의 동이 서로 다른 세무서 → 어느 쪽이 맞는지 모름 (건물번호·동 오기) → 후보만
+        return {**out, "cands": list(dict.fromkeys([by_road[0], written[0]])), "dong": written[1], "road": rd, "conflict": True}
+    if by_road:
+        return {**out, "office": by_road[0], "cands": cands, "dong": by_road[1], "road": rd}
+    if written:
+        return {**out, "office": written[0], "cands": cands, "dong": written[1]}
+    return {**out, "cands": cands}
+
+
+def judge_tax_office(inner, cho_addr, screen_addr, extra=None, cho_tried=False):
+    """제3채무자 세무서(inner)가 채무자 주소의 관할 세무서인지 → (결과, 비고, 기준, 기대값)
+    기준 주소: 초본 최종주소 → (못 읽었으면) 전산 초본주소. cho_tried: 초본을 읽으려 했는지 (안내 문구용)"""
+    a = tax_office_for(cho_addr, extra) if cho_addr else None
+    b = tax_office_for(screen_addr, extra) if screen_addr else None
+    if a and a["key"] and (a["office"] or a["cands"]):
+        use, basis, other = a, "초본 최종주소", b
+    elif b and b["key"]:
+        use, basis, other = b, "전산 초본주소" + (" (초본 주소를 읽지 못함)" if cho_tried else ""), None
+    else:
+        return CHK, "채무자 주소에서 시군구를 찾지 못함", "초본 최종주소", None
+    key, office, cands = use["key"], use["office"], use["cands"]
+    same = lambda x, y: norm_space(x) == norm_space(y)
+    if office:
+        res = (OK, f"{key}{' ' + use['dong'] if use['dong'] else ''} 기준") if same(inner, office) \
+            else (NG, f"{key}{' ' + use['dong'] if use['dong'] else ''} 관할은 {office}")
+        if res[0] == OK and other and other["office"] and not same(other["office"], office):
+            res = (CHK, f"초본 최종주소로는 {office}, 전산 초본주소({other['key']})로는 {other['office']} — 주소 확인")
+        return res[0], res[1], basis, office
+    if cands:
+        if any(same(inner, c) for c in cands):
+            return CHK, f"{key}는 동마다 관할 세무서가 다름 — 주소의 동 확인 (후보: {'·'.join(cands)})", basis, "후보: " + "·".join(cands)
+        return NG, f"{key} 관할 세무서가 아님 (후보: {'·'.join(cands)})", basis, "후보: " + "·".join(cands)
+    return CHK, f"관할 세무서 표에 '{key}' 없음 → reference.json tax_office_map 에 추가", basis, None
 
 
 EXTRACT_TABLE_JS = r"""
@@ -2813,11 +4052,13 @@ def load_reference():
     except Exception:
         ref = {}
     clean = lambda d: {k: v for k, v in (d or {}).items() if not k.startswith("예시")}
-    return {"prosecution_addresses": clean(ref.get("prosecution_addresses")), "tax_office_map": clean(ref.get("tax_office_map"))}
+    return {"prosecution_addresses": clean(ref.get("prosecution_addresses")), "tax_office_map": clean(ref.get("tax_office_map")),
+            "company_renamed": clean(ref.get("company_renamed"))}
 
 
 def extract_third_table(frame, cfg):
-    """제3채무자 표 → [{'name', 'sogwan', 'kind'(압류구분), 'rep'(대표자), 'address'(송달주소)}] (표를 못 찾으면 None)"""
+    """제3채무자 표 → [{'name', 'sogwan', 'kind'(압류구분), 'rep'(대표자), 'address'(송달주소), 'ratio'(안분비율), 'amount'(안분금액)}]
+    (표를 못 찾으면 None. 안분 칸이 없는 화면이면 ratio·amount 는 None)"""
     try:
         r = frame.evaluate(EXTRACT_TABLE_JS, cfg["third_debtor_headers"])
     except Exception:
@@ -2826,7 +4067,8 @@ def extract_third_table(frame, cfg):
         return None
     hs = r["headers"]
     col = lambda *words: next((i for i, h in enumerate(hs) if all(w in h for w in words)), None)
-    ac, kc = col("송달주소"), col("압류구분")
+    ac, kc, rc, mc = col("송달주소"), col("압류구분"), col("안분비율"), col("안분금액")
+    cell1 = lambda cells, i: next((v for v in cells[i] if v), "") if i is not None and i < len(cells) else None
     if ac is None:
         ac = col("주소")
     out = []
@@ -2837,8 +4079,61 @@ def extract_third_table(frame, cfg):
         av = [v for v in (cells[ac] if ac is not None and ac < len(cells) else []) if v]
         out.append({"name": nv[0], "sogwan": nv[-1] if len(nv) > 1 else "",
                     "kind": (cells[kc][0] if kc is not None and kc < len(cells) and cells[kc] else ""),
-                    "rep": av[0] if len(av) > 1 else "", "address": av[-1] if av else ""})
+                    "rep": av[0] if len(av) > 1 else "", "address": av[-1] if av else "",
+                    "ratio": cell1(cells, rc), "amount": cell1(cells, mc)})
     return out
+
+
+def check_apportion(thirds, screen):
+    """안분금액을 모두 더하면 총청구금액과 1원도 틀리지 않고 같아야 함 → (전산값, 문서값, (결과, 비고)) / 안분 칸이 없으면 None"""
+    if not thirds or all(t.get("amount") is None for t in thirds):
+        return None
+    total = to_int(screen.get("총청구금액"))
+    amts = [to_int(t.get("amount")) for t in thirds]
+    ratios = [to_float(t.get("ratio")) for t in thirds]
+    rsum = sum(ratios) if all(r is not None for r in ratios) else None
+    if any(a is None for a in amts):
+        miss = [t["name"] for t, a in zip(thirds, amts) if a is None]
+        return None, total, (CHK, "안분금액을 읽지 못한 제3채무자: " + ", ".join(miss))
+    s = sum(amts)
+    shown = f"{s:,} ({len(amts)}곳" + (f", 비율 합 {rsum:g}%" if rsum is not None else "") + ")"
+    if total is None:
+        return shown, None, (CHK, "화면에서 총청구금액을 찾지 못함")
+    notes = [] if s == total else [f"안분금액 합계가 총청구금액과 {s - total:+,}원 다름"]
+    if rsum is not None and abs(rsum - 100) > 0.05:
+        notes.append(f"안분비율 합이 {rsum:g}% (100 이어야 함)")
+    if not notes:
+        return shown, total, (OK, "")
+    return shown, total, (NG, " / ".join(notes))   # 비율 합 100 이 아니어도 불일치 (현업 확인)
+
+
+def apportion_want(thirds, total):
+    """관리 사이트 안분 규칙: 총청구금액 × 비율을 반올림, 끝 줄은 나머지 (실제 표 두 개로 확인) → 줄마다 금액 / 못 정하면 None"""
+    ratios = [to_float(t.get("ratio")) for t in thirds]
+    if total is None or not thirds or any(r is None for r in ratios) or abs(sum(ratios) - 100) > 0.05:
+        return None
+    out = [int(total * r / 100 + 0.5) for r in ratios[:-1]]
+    out.append(total - sum(out))
+    return out
+
+
+def field_fix(what, why, label, old, new):
+    """사건기본정보 칸 고칠 값 (「압류및추심 수정」으로 저장)"""
+    return {"what": what, "why": why, "sig": ["", "", ""], "nth": 0,
+            "changes": [{"col": "field", "label": label, "pick": "", "old": old or "", "new": new}]}
+
+
+def want_kind(t, kw_map):
+    """제3채무자 이름으로 정한 압류구분 (하나로 안 정해지면 None).
+    대한민국 줄: 소관이 우정사업본부·우체국이면 예금, 세무서·공소청이면 세무서"""
+    nm, sg = norm_space(t.get("name")), norm_space(t.get("sogwan") or "")
+    if nm.startswith("대한민국"):
+        ts = [x for x in third_types(sg or nm.replace("대한민국", ""), kw_map) if x != "세무서"]
+        return ts[0] if len(ts) == 1 else ("세무서" if not ts else None)
+    ts = third_types(nm, kw_map)
+    if set(ts) == {"예금", "보험"}:   # 농협생명·수협공제처럼 「농협·수협」 + 「생명·공제」 → 보험
+        return "보험"
+    return ts[0] if len(ts) == 1 else None
 
 
 def third_types(name, kw_map):
@@ -2856,23 +4151,72 @@ def month_before(d):
     return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
-def registry_issue_date(data, cfg):
-    """법인등기부(등기사항증명서) 마지막 쪽의 발행(발급)일"""
+REG_DATE_RE = r"(\d{4}\s*[./\-년]\s*\d{1,2}\s*[./\-월]\s*\d{1,2})"
+
+
+def _dates_in(text):
+    t = unicodedata.normalize("NFKC", text or "")
+    return [d for d in (to_date(re.sub(r"/", "-", x)) for x in re.findall(REG_DATE_RE, t)) if d]
+
+
+def registry_issue_date(data, cfg, info=None):
+    """법인등기부(등기사항증명서) 마지막 쪽의 발행(발급)일.
+    info(dict)를 주면 OCR 로 읽은 경우 그 줄의 신뢰도·원문 조각·다시 읽은 값과 「uncertain」(믿기 어려움 사유)을 채운다.
+    흐린 등기부는 발급일을 잘못 읽기 쉬워 OCR 로 읽었으면 그 줄만 늘 한 번 더 읽는다 (잘못 읽은 날짜가 「1달 안」으로 지나가면 안 됨)."""
     doc = fitz.open(stream=data, filetype="pdf")
     if doc.page_count == 0:
         raise RuntimeError("페이지 없음")
-    for page in (doc[-1], doc[0]):
+    for pi in (doc.page_count - 1, 0):
+        page = doc[pi]
+        trace = []
         t = unicodedata.normalize("NFKC", page.get_text("text", sort=True))
         if not text_layer_ok(t, cfg):
-            t = unicodedata.normalize("NFKC", ocr_page(page, cfg)[0])
-        m = (re.search(r"발\s*[행급]\s*일\s*자?\s*[:：]?\s*(\d{4}\s*[./\-년]\s*\d{1,2}\s*[./\-월]\s*\d{1,2})", t)
-             or None)
-        if m:
-            return to_date(re.sub(r"/", "-", m.group(1)))
-        ds = re.findall(r"(20\d{2}\s*[./\-년]\s*\d{1,2}\s*[./\-월]\s*\d{1,2})", t)
-        if ds and page is doc[-1]:
-            return to_date(re.sub(r"/", "-", ds[-1]))
+            t = unicodedata.normalize("NFKC", ocr_page(page, cfg, trace=trace)[0])
+        m = re.search(r"발\s*[행급]\s*일\s*자?\s*[:：]?\s*" + REG_DATE_RE, t)
+        raw = m.group(1) if m else None
+        if not raw and pi == doc.page_count - 1:
+            ds = re.findall(r"(20\d{2}\s*[./\-년]\s*\d{1,2}\s*[./\-월]\s*\d{1,2})", t)
+            raw = ds[-1] if ds else None
+        if not raw:
+            continue
+        d = to_date(re.sub(r"/", "-", raw))
+        if d and trace and info is not None:
+            _review_reg_date(d, raw, trace, data, cfg, info)
+        return d
     return None
+
+
+def _review_reg_date(d, raw, trace, data, cfg, info):
+    min_s = float(cfg.get("ocr_min_score", 0.9) or 0)
+    hit = find_ocr_line(trace, "digits", raw)
+    info.update(eng=OCR_NAMES.get(trace[0]["eng"], trace[0]["eng"]), score=hit["score"] if hit else None,
+                page=(hit or trace[0])["page"] + 1, variant=(hit or trace[0])["variant"])
+    if not hit:
+        info["uncertain"] = "OCR 로 읽은 발급일 줄을 다시 찾지 못함"
+        return
+    img = _page_img(data, cfg, hit["page"], hit["variant"], {})
+    info["crop"] = ocr_crop_uri(img, hit)
+    reads = ocr_reread(img, hit, cfg) if cfg.get("ocr_crosscheck", True) else []
+    info["reads"] = reads
+    win_off = cfg.get("ocr_crosscheck", True) and "windows" in _OCR.get("failed", {})
+    info["win"] = not win_off
+    agree = [r for r in reads if d in _dates_in(r["text"])]
+    low = hit["score"] is not None and hit["score"] < min_s
+    indep = [r for r in agree if r["eng"] != hit["eng"]]
+    same_hi = [r for r in agree if r["eng"] == hit["eng"] and (r["score"] is None or r["score"] >= min_s)]
+    all_agree = bool(reads) and len(agree) == len(reads)
+    ok = all_agree and (indep or (same_hi and not low))
+    how = _reads_note(reads) + (" · Windows OCR 대조 못 함 (이 PC에 한국어 Windows OCR 없음)" if win_off else "")
+    maj = None if ok else ocr_majority(not low, hit, reads, agree, "digits", None, min_s, cfg)
+    if ok:
+        info["verdict"] = "다시 읽어 확인"
+    elif maj:
+        info["verdict"] = "다수결 확인"
+        info["majority"] = f"발급일 {maj} ({how})"
+    else:
+        info["verdict"] = "확인 필요"
+        why = f"OCR 신뢰도 {hit['score']:.2f} 낮음" if low and hit["score"] is not None else "다시 읽은 날짜가 다르거나 못 읽음"
+        info["uncertain"] = f"{why} ({how or '다시 읽어 대조 못 함'})"
 
 
 def registry_excluded(name, cfg):
@@ -2887,8 +4231,9 @@ def registry_excluded(name, cfg):
     return False
 
 
-def third_party_checks(page, frame, screen, cfg):
-    """법조치세부 ↔ 제3채무자 구성, 대한민국(공소청·세무서), 법인등기부 첨부/열림/발급월 → 검수 행 목록"""
+def third_party_checks(page, frame, screen, cfg, cho=None, key=None):
+    """cho: 초본 파싱 결과(있으면 관할세무서를 초본 최종주소로 판단)
+    법조치세부 ↔ 제3채무자 구성, 대한민국(공소청·세무서), 법인등기부 첨부/열림/발급월 → 검수 행 목록"""
     rows = []
     add = lambda item, sv, doc, dv, res: rows.append(
         {"항목": item, "전산값": sv, "비교문서": doc, "문서값": dv, "결과": res[0], "비고": res[1]})
@@ -2897,6 +4242,35 @@ def third_party_checks(page, frame, screen, cfg):
     thirds = extract_third_table(frame, cfg)
     detail = norm_space(screen.get("법조치세부") or "")
     parts = [p for p in re.split(r"[+,/]", detail) if p]
+    # 같은 이름·소관·주소 줄이 여럿일 때 몇 번째인지 (전산 바로 고치기에서 그 줄을 찾는 데 씀)
+    nth, seen_sig = {}, {}
+    for t in thirds or []:
+        sg_ = (t["name"], t.get("sogwan") or "", t.get("address") or "")
+        nth[id(t)] = seen_sig.get(sg_, 0)
+        seen_sig[sg_] = nth[id(t)] + 1
+    nth_of = lambda t: nth.get(id(t), 0)
+
+    # ① 안분금액 합계 = 총청구금액
+    ap = check_apportion(thirds, screen)
+    if ap:
+        add("안분금액 합계", ap[0], "전산 총청구금액", ap[1], ap[2])
+        want_amt = apportion_want(thirds, to_int(screen.get("총청구금액"))) if ap[2][0] == NG else None
+        if want_amt:   # 비율 합이 100 일 때만 금액을 고침 (비율은 사람이 — 현업 확인)
+            fx = {"what": "안분금액", "why": "총청구금액 × 안분비율 반올림, 끝 줄은 나머지", "sig": ["", "", ""], "nth": 0, "changes": []}
+            for t, w in zip(thirds, want_amt):
+                if to_int(t.get("amount")) != w:
+                    old = str(t.get("amount") or "")
+                    fx["changes"].append({"col": "amt", "pick": "last", "old": old, "new": f"{w:,}" if ("," in old or not old) else str(w),
+                                          "sig": [t["name"], t.get("sogwan") or "", t.get("address") or ""], "nth": nth_of(t),
+                                          "row": t["name"] + (f"({t['sogwan']})" if t.get("sogwan") else "")})
+            if fx["changes"]:
+                rows[-1]["fix"] = fx
+
+    # ①-2 제3채무자 기재: 옛 이름·브랜드 이름, 다른 건과 다른 주소·대표자·이름 글자
+    if checks_on(cfg).get("thirdinfo") and thirds:
+        ti = third_info_rows(thirds, key or screen.get("법조치키"), cfg, ref)
+        if ti:
+            add("제3채무자 기재", ti[0], "옛 이름 표 · 다른 건 기록", ti[1], ti[2])
 
     # ② 법조치세부 ↔ 제3채무자 '압류구분' 열
     kinds = [norm_space(t["kind"]) for t in (thirds or []) if t["kind"]]
@@ -2909,48 +4283,200 @@ def third_party_checks(page, frame, screen, cfg):
     else:
         missing = [p for p in parts if p not in kinds]
         stray = [f"{t['name']}({t['kind']})" for t in thirds if t["kind"] and norm_space(t["kind"]) not in parts]
+        # 이름으로 정한 압류구분과 다른 줄 (예: 수성세무서인데 압류구분 「예금」) — 세부·압류구분이 서로 맞아도 둘 다 틀린 경우
+        odd = [f"{t['name']}{'(' + t['sogwan'] + ')' if t.get('sogwan') else ''} {t['kind']}→{w}"
+               for t in thirds for w in [want_kind(t, kw_map)] if t["kind"] and w and norm_space(t["kind"]) != w]
         notes = (["해당 압류구분의 제3채무자 없음: " + ", ".join(missing)] if missing else []) + \
-                (["법조치세부에 없는 압류구분: " + ", ".join(stray)] if stray else [])
+                (["법조치세부에 없는 압류구분: " + ", ".join(stray)] if stray else []) + \
+                (["이름으로 보면 압류구분이 다름: " + ", ".join(odd)] if odd else [])
         add("법조치세부", detail, "제3채무자 압류구분", "+".join(dict.fromkeys(kinds)), (NG, " / ".join(notes)) if notes else (OK, ""))
+        if notes:   # 고칠 값: 이름으로 압류구분을 정하고, 법조치세부는 그 압류구분들을 합친 것 (현업 확인)
+            wants = [want_kind(t, kw_map) for t in thirds]
+            fx = {"what": "법조치세부·압류구분", "why": "제3채무자 이름으로 압류구분 → 법조치세부는 그 압류구분을 합친 것",
+                  "sig": ["", "", ""], "nth": 0, "changes": []}
+            for t, w in zip(thirds, wants):
+                if w and norm_space(t["kind"]) != w:
+                    fx["changes"].append({"col": "kind", "pick": "first", "old": t["kind"] or "", "new": w,
+                                          "sig": [t["name"], t.get("sogwan") or "", t.get("address") or ""], "nth": nth_of(t),
+                                          "row": t["name"] + (f"({t['sogwan']})" if t.get("sogwan") else "")})
+            if all(wants):
+                order = list(kw_map)
+                new_detail = "+".join(sorted(dict.fromkeys(wants), key=lambda x: order.index(x) if x in order else 99))
+                if set(parts) != set(wants) and new_detail in DETAIL_OPTIONS:
+                    fx["changes"].append({"col": "field", "label": "법조치세부", "pick": "", "old": detail, "new": new_detail})
+                elif set(parts) != set(wants):   # 드롭다운에 없는 묶음(예: 예금+증권+세무서) → 사람이 고름
+                    fx["why"] += f" (법조치세부 목록에 「{new_detail}」이 없어 세부는 사람이 고름)"
+                    rows[-1]["결과"] = CHK if not odd else rows[-1]["결과"]
+                    rows[-1]["비고"] = " / ".join(x for x in (rows[-1].get("비고"), f"관리 사이트 법조치세부 목록에 「{new_detail}」 없음 → 어느 값으로 할지 확인") if x)
+            else:
+                fx["why"] += " (이름으로 못 정한 제3채무자가 있어 법조치세부는 그대로)"
+            if fx["changes"]:
+                rows[-1]["fix"] = fx
 
     # ③④ 대한민국: 대한민국(소관:○○세무서) / 대한민국(○○공소청) → 공소청 송달주소
     addr_table = {**PROSECUTION_ADDR, **ref["prosecution_addresses"]}
     court_office = prosecution_for_court(screen.get("관할법원"))
-    akey, acourt = court_for(screen.get("초본주소"), cfg.get("court_map"))
-    addr_office = prosecution_for_court(acourt)  # 전산 초본주소 → 관할법원 → 관할 공소청
-    gov = [t for t in (thirds or []) if t["name"].startswith("대한민국")]
+    akey, acourt = court_for((cho or {}).get("주소"), cfg.get("court_map"))
+    a_src = "초본 최종주소"
+    if not acourt:
+        akey, acourt = court_for(screen.get("초본주소"), cfg.get("court_map"))
+        a_src = "전산 초본주소"
+    addr_office = prosecution_for_court(acourt)  # 초본 주소지 → 관할법원 → 관할 공소청 (현업 확인: 「채무자 초본상 주소지」)
+    book, form = form_for(cfg)
+    bname = f"「{book}」" if book else "이 채권"
+    loose = lambda v: (re.search(r"([가-힣]+?(?:세무서|공소청|검찰청))", v or "") or [None, None])[1]
+    gov = [t for t in (thirds or []) if t["name"].startswith("대한민국") or form_match(t["name"], form["tax_name"])
+           or form_match(t["name"], form["pros_name"]) or re.search(r"(세무서|공소청)\s*[)）]?\s*$", t["name"])]
+    def fixer(t, what, why):
+        return {"what": what, "why": why, "sig": [t["name"], t.get("sogwan") or "", t.get("address") or ""], "nth": nth[id(t)],
+                "changes": []}
+
+    def change(fx, col, pick, old, new):
+        if old is not None and new and norm_space(old) != norm_space(new):
+            fx["changes"].append({"col": col, "pick": pick, "old": old, "new": new})
+
+    def name_change(fx, t, split, old_inner, new_inner, new_full=None):
+        """이름 칸 고치기: 실제 관리 사이트(이름 칸 + 소관 칸)면 소관 칸 + (양식이 다르면) 이름 칸, 한 칸에 다 쓰는 모양이면 그 칸 글자 안의 기관 이름만"""
+        if split:
+            change(fx, "name", "last", t["sogwan"], new_inner)
+            if new_full:
+                change(fx, "name", "first", t["name"], new_full)
+        else:
+            change(fx, "name", "first", t["name"], new_full or t["name"].replace(old_inner, new_inner))
+
+    def pros_addr_of(office):
+        return addr_table.get(office) if office else None
+
     for t in gov:
-        m = re.match(r"대한민국\s*[\(（]\s*(?:소관\s*[:：]\s*)?([^)）]+?)\s*[\)）]\s*$", t["name"])
-        inner = m.group(1) if m else ""
-        if not m or not re.search(r"(세무서|공소청)$", inner):
-            add("공소청", t["name"], "이름 형식", "대한민국(소관:○○세무서) 또는 대한민국(○○공소청)", (NG, "제3채무자명 형식 오류"))
-            continue
-        if inner.endswith("세무서"):
-            office = TAX_PROSECUTION.get(inner)
-            notes = []
-            if t["sogwan"] and norm_space(t["sogwan"]) != norm_space(inner):
-                notes.append(f"소관 칸({t['sogwan']})과 이름의 세무서 다름")
+        # 실제 관리 사이트: 이름 칸은 「대한민국」, 소관은 따로 (드롭다운 「직접입력」 + 글자 칸). 예전 화면·가짜 전산: 「대한민국(소관:○○세무서)」 한 칸
+        sg0 = norm_space(t.get("sogwan") or "")
+        split = t["name"].strip().startswith("대한민국") and bool(sg0) and (
+            norm_space(t["name"]) == "대한민국" or "세무서" in sg0 or (not re.search(r"(공소청|검찰청|세무서)", sg0) and "세무서" not in t["name"]))
+        shown = f"{t['name'].strip()} / 소관 {sg0}" if split else t["name"]
+        tax_in = pros_in = None
+        other = False   # 세무서·공소청이 아닌 기관 (과학기술정보통신부 우정사업본부 = 우체국 등)
+        if split:
+            mt = re.search(r"([가-힣A-Za-z]+?세무서)\s*$", sg0)
+            if mt:
+                tax_in = mt.group(1)
+            elif re.search(r"(공소청|검찰청)(지청)?$", sg0) or re.search(r"(공소청|검찰청)\s*\S*지청$", sg0):
+                pros_in = sg0
+            inner = tax_in or pros_in
+            form_note = None
+            if tax_in:
+                nx = form_match(t["name"], form["tax_name"])
+                if nx and norm_space(nx) != norm_space(tax_in):
+                    form_note = f"소관 칸({t['sogwan']})과 이름의 세무서 다름"
+                elif nx is None:
+                    form_note = f"이름 칸 양식이 {bname}과 다름 — 「{form_example(form['tax_name'], tax_in)}」"
+                if form["tax_sogwan"] and not form_ok(t["sogwan"], form["tax_sogwan"], tax_in):
+                    form_note = " / ".join(x for x in (form_note, f"소관 칸 양식이 {bname}과 다름 ({t['sogwan']} → {form_example(form['tax_sogwan'], tax_in)})") if x)
+            if not inner:   # 우체국 등 → 이름 칸 양식({공소청} = 초본 주소지 관할) + 송달주소의 공소청
+                other = True
+                office = loose(t["address"])
+                want_o = addr_office or office or court_office
+                want_nm = form_example(form["pros_name"], want_o or "○○공소청")
+                if not want_o and "{공소청}" in form["pros_name"]:
+                    add("공소청", t["name"], f"이름 칸 양식 ({bname})", want_nm, (CHK, f"{shown}: 관할 공소청을 정하지 못함"))
+                elif not form_ok(t["name"], form["pros_name"], want_o):
+                    add("공소청", t["name"], f"이름 칸 양식 ({bname})", want_nm, (NG, f"{shown}: 이름 칸 양식이 {bname}과 다름"))
+                    if want_o:
+                        fx = fixer(t, "공소청 이름 양식", f"{bname} 양식 · 관할 {want_o}")
+                        change(fx, "name", "first", t["name"], want_nm)
+                        if fx["changes"]:
+                            rows[-1]["fix"] = fx
+                else:
+                    add("공소청", t["name"], f"이름 칸 양식 ({bname})", want_nm, (OK, ""))
+                if not office:
+                    add("공소청 주소", t["address"] or None, "송달주소", pros_addr_of(want_o), (CHK, f"{shown}: 송달주소에 공소청 이름이 없음"))
+                    continue
+                inner, is_tax = office, False
+            else:
+                is_tax = bool(tax_in)
+        else:
+            tax_in, pros_in = form_match(t["name"], form["tax_name"]), form_match(t["name"], form["pros_name"])
+            inner = tax_in or pros_in or loose(t["name"]) or ""
+            form_note = None
+            if not inner:
+                add("공소청", t["name"], f"이름 양식 ({bname})", form_example(form["tax_name"], "○○세무서") + " 또는 " + form_example(form["pros_name"], "○○공소청"),
+                    (NG, "제3채무자명 형식 오류"))
+                continue
+            is_tax = inner.endswith("세무서")
+            if not (tax_in or pros_in):
+                want_form = form["tax_name"] if is_tax else form["pros_name"]
+                form_note = f"이름 양식이 {bname}과 다름 — {form_example(want_form, inner)} 처럼"
+        fixed_row = False
+        if is_tax:
+            notes = [form_note] if form_note else []
+            renamed = TAX_RENAMED.get(inner)
+            if renamed:
+                notes.append(f"옛 이름 — {renamed[1][:4]}년 {int(renamed[1][5:])}월부터 {renamed[0]}")
+            now = renamed[0] if renamed else inner
+            office = TAX_PROSECUTION.get(now)
+            if form["tax_sogwan"] and t["sogwan"] and not split:
+                sg = form_match(t["sogwan"], form["tax_sogwan"])
+                if sg is None:
+                    notes.append(f"소관 칸 양식이 {bname}과 다름 ({t['sogwan']} → {form_example(form['tax_sogwan'], inner)})")
+                elif norm_space(sg) != norm_space(inner):
+                    notes.append(f"소관 칸({t['sogwan']})과 이름의 세무서 다름")
             if t["kind"] and norm_space(t["kind"]) != "세무서":
                 notes.append(f"압류구분이 '{t['kind']}'")
-            key, _ = court_for(screen.get("초본주소"), {})
-            want_tax = ref["tax_office_map"].get(key or "")
-            if want_tax and norm_space(want_tax) != norm_space(inner):
-                notes.append(f"{key} 관할은 {want_tax}")
-            res = (NG, " / ".join(notes)) if notes else (OK, "")
-            if not notes and not want_tax:
-                stem = inner[:-3].lstrip("동서남북") or inner[:-3]
-                if key and stem and stem not in norm_space(screen.get("초본주소") or ""):
-                    res = (CHK, f"채무자 주소({key})의 관할세무서인지 확인 (세무서 관할표 미등록)")
-            add("관할세무서", inner, "소관·채무자 주소", want_tax or t["sogwan"] or None, res)
+            tr, tnote, basis, want_tax = judge_tax_office(
+                now, (cho or {}).get("주소"), screen.get("초본주소"), ref["tax_office_map"], cho_tried=cho is not None)
+            if tr == NG:
+                notes.append(tnote)
+            res = (NG, " / ".join(notes)) if notes else (tr, tnote)
+            add("관할세무서", inner, basis, want_tax, res)
+            # 고칠 값: 관할 세무서가 하나로 정해질 때만 (동마다 갈리는 「후보:」는 사람이 고름)
+            target = want_tax if (tr == NG and want_tax and not str(want_tax).startswith("후보")) else (now if renamed and tr == OK else None)
+            if res[0] == NG and (target or form_note):
+                tgt = target or now
+                fx = fixer(t, "관할세무서", f"{basis} → {tgt}" + (" (옛 이름)" if renamed and not target else ""))
+                full = form_example(form["tax_name"], tgt) if (form_note or (split and not form_ok(t["name"], form["tax_name"], tgt))) else None
+                name_change(fx, t, split, inner, tgt, full)
+                new_office = TAX_PROSECUTION.get(tgt)
+                want_addr = pros_addr_of(new_office)
+                if want_addr and t["address"] and norm_addr(t["address"]) != norm_addr(want_addr):
+                    change(fx, "addr", "last", t["address"], want_addr)
+                    fx["why"] += f" · 송달주소는 {new_office}"
+                if fx["changes"]:
+                    rows[-1]["fix"] = fx
+                    fixed_row = True
             if not office:
                 add("공소청 주소", t["address"] or None, "공소청 기준표", None, (CHK, f"기준표에 '{inner}' 없음"))
                 continue
         else:
             office = inner
+            if form_note:
+                add("공소청", t["name"], f"이름 양식 ({bname})", form_example(form["pros_name"], inner), (NG, form_note))
+                fx = fixer(t, "공소청 이름 양식", f"{bname} 양식")
+                change(fx, "name", "first", t["name"], form_example(form["pros_name"], inner))
+                if fx["changes"]:
+                    rows[-1]["fix"] = fx
+                    fixed_row = True
+        pros_row = not is_tax and (pros_in is not None or not split)
         # 공소청 관할: 전산 초본주소 기준(주소로 판단이 안 되면 전산 관할법원 기준)
         if addr_office:
-            add("공소청 관할", office, f"초본주소({akey}) 기준", addr_office,
-                (OK, "") if office_norm(office) == office_norm(addr_office) else (NG, f"{akey} 관할은 {addr_office}"))
+            ok_j = office_norm(office) == office_norm(addr_office)
+            add("공소청 관할", office, f"{a_src}({akey}) 기준", addr_office, (OK, "") if ok_j else (NG, f"{akey} 관할은 {addr_office}"))
+            if not ok_j and not fixed_row and other:
+                want_addr = pros_addr_of(addr_office)
+                fx = fixer(t, "공소청 관할", f"{a_src} {akey} → {addr_office} 송달주소")
+                if want_addr:
+                    change(fx, "addr", "last", t["address"] or "", want_addr)
+                    office = addr_office   # 아래 「공소청 주소」는 고칠 공소청 기준으로
+                if fx["changes"]:
+                    rows[-1]["fix"] = fx
+                    fixed_row = True
+            elif not ok_j and not fixed_row and pros_row and (pros_in or not split):
+                fx = fixer(t, "공소청 관할", f"초본주소 {akey} → {addr_office}")
+                name_change(fx, t, split, office, addr_office)
+                want_addr = pros_addr_of(addr_office)
+                if want_addr:
+                    change(fx, "addr", "last", t["address"] or "", want_addr)
+                if fx["changes"]:
+                    rows[-1]["fix"] = fx
+                    fixed_row = True
         elif court_office:
             add("공소청 관할", office, "관할법원 기준", court_office,
                 (OK, "초본주소로 판단 불가 → 관할법원 기준") if office_norm(office) == office_norm(court_office)
@@ -2962,13 +4488,25 @@ def third_party_checks(page, frame, screen, cfg):
             add("공소청 주소", t["address"] or None, "공소청 기준표", None, (CHK, f"기준표에 '{office}' 없음"))
         elif not t["address"]:
             add("공소청 주소", None, "공소청 기준표", want, (NG, "송달주소 없음"))
+            if not fixed_row:
+                fx = fixer(t, "공소청 주소", f"공소청 기준표 — {office}")
+                change(fx, "addr", "last", "", want)
+                rows[-1]["fix"] = fx
         elif norm_addr(t["address"]) == norm_addr(want):
             ok_name = office in t["address"]
             add("공소청 주소", t["address"], "공소청 기준표", want, (OK, "") if ok_name else (CHK, f"주소 괄호에 '{office}' 표기 없음"))
         else:
             add("공소청 주소", t["address"], "공소청 기준표", want, (NG, f"{office} 송달주소와 다름"))
-    if "세무서" in parts and not any(t["name"].endswith("세무서)") for t in gov):
-        add("관할세무서", None, "제3채무자 목록", None, (NG, "법조치세부에 세무서가 있는데 '대한민국(소관:○○세무서)' 없음"))
+            if not fixed_row:
+                fx = fixer(t, "공소청 주소", f"공소청 기준표 — {office}")
+                change(fx, "addr", "last", t["address"], want)
+                if fx["changes"]:
+                    rows[-1]["fix"] = fx
+    taxname = lambda t: (norm_space(t["name"]) == "대한민국" and norm_space(t.get("sogwan") or "").endswith("세무서")) \
+        or re.search(r"세무서\s*[)）]?\s*$", t["name"])
+    if "세무서" in parts and not any(taxname(t) for t in gov):
+        add("관할세무서", None, "제3채무자 목록", None,
+            (NG, f"법조치세부에 세무서가 있는데 '{form_example(form['tax_name'], '○○세무서')}' 없음"))
 
     # ⑤⑧ 법인등기부: 제3채무자별 첨부 / 파일명 / 열림 / (조합·금고) 발급월 = 승인요청월
     if not checks_on(cfg)["registry"]:
@@ -2982,7 +4520,7 @@ def third_party_checks(page, frame, screen, cfg):
         return rows
     regs = [f for f in files if any(k in f["kind"] for k in cfg["registry_kinds"])]
     req = to_date(screen.get("승인요청일") or "")
-    used, problems = set(), []
+    used, problems, reg_ocr = set(), [], None
     stem = lambda fn: re.sub(r"\.[A-Za-z]{3,4}$", "", fn)
     excluded = []
     for t in thirds:
@@ -3005,10 +4543,15 @@ def third_party_checks(page, frame, screen, cfg):
         except Exception as e:
             problems.append(f"{hit['name']}: 파일이 열리지 않음 ({str(e)[:60]})")
             continue
+        rinfo = {}
         try:
-            issued = registry_issue_date(data, cfg)
+            issued = registry_issue_date(data, cfg, rinfo)
         except Exception:
             issued = None
+        if rinfo.get("eng") and (reg_ocr is None or rinfo.get("uncertain")):
+            reg_ocr = dict(rinfo, label=hit["name"])
+        if issued and rinfo.get("uncertain"):
+            problems.append(f"?{hit['name']}: 발급일 {issued} 을 OCR 로 읽음 — {rinfo['uncertain']} → 원문 확인")
         if not issued:
             problems.append(f"?{hit['name']}: 발급일을 읽지 못함")
         elif not req:
@@ -3030,10 +4573,55 @@ def third_party_checks(page, frame, screen, cfg):
         res = (OK, " / ".join(x for x in (f"등기부 {len(used)}건 확인" if used or not excluded else "", ex_note) if x))
     add("등기부", ", ".join(f["name"] for f in regs) or None, "제3채무자 목록",
         ", ".join(t["name"] for t in thirds if "대한민국" not in t["name"]) or None, res)
+    if reg_ocr:
+        rows[-1]["ocr"] = reg_ocr
     return rows
 
 
-TIMING = {}  # 최근 건의 구간별 소요 시간(초)
+class _ThreadTiming:
+    """탭(스레드)마다 따로 쓰는 「구간별 소요 시간」. 화면 쪽은 of(스레드 번호)로 다른 탭의 지금 단계를 본다"""
+
+    def __init__(self):
+        self._all = {}
+
+    def _d(self):
+        return self._all.setdefault(threading.get_ident(), {})
+
+    def of(self, tid):
+        return dict(self._all.get(tid) or {})
+
+    def clear(self):
+        self._d().clear()
+
+    def __setitem__(self, k, v):
+        self._d()[k] = v
+
+    def __getitem__(self, k):
+        return self._d()[k]
+
+    def __contains__(self, k):
+        return k in self._d()
+
+    def __iter__(self):
+        return iter(list(self._d()))
+
+    def __len__(self):
+        return len(self._d())
+
+    def get(self, k, default=None):
+        return self._d().get(k, default)
+
+    def items(self):
+        return list(self._d().items())
+
+    def keys(self):
+        return list(self._d().keys())
+
+    def values(self):
+        return list(self._d().values())
+
+
+TIMING = _ThreadTiming()  # 최근 건의 구간별 소요 시간(초) — 탭마다 따로
 
 
 def check_case(page, frame, screen, key, shown, cfg):
@@ -3062,15 +4650,48 @@ def check_case(page, frame, screen, key, shown, cfg):
     rows = [{"항목": "법조치키", "전산값": shown, "비교문서": "엑셀", "문서값": key, "결과": key_res[0], "비고": key_res[1]}]
     rows += extra + run_checks(screen, cho, jeong, cfg)
     t0 = time.time()
-    if on["detail"] or on["gov"] or on["registry"]:
+    try:
+        ocr_review(rows, parsed, cfg)
+    except Exception as e:  # 다시 보기에서 오류가 나도 검수 결과는 그대로
+        rows.append({"항목": "OCR 다시 보기", "전산값": None, "비교문서": "-", "문서값": None, "결과": CHK,
+                     "비고": f"OCR 다시 보기 중 오류: {str(e)[:120]}"})
+    basic_fixes(rows, parsed)
+    for p in parsed.values():
+        p.pop("_trace", None), p.pop("_src", None)
+    if any(p.get("_ocr") for p in parsed.values()):
+        TIMING["OCR 다시 보기"] = time.time() - t0
+    t0 = time.time()
+    if on["detail"] or on["gov"] or on["registry"] or on["apportion"] or on["thirdinfo"]:
         try:
-            rows += third_party_checks(page, frame, screen, cfg)
+            rows += third_party_checks(page, frame, screen, cfg, cho, key=key)
         except Exception as e:
             rows.append({"항목": "제3채무자 검토", "전산값": None, "비교문서": "-", "문서값": None, "결과": CHK,
                          "비고": f"검토 중 오류: {str(e)[:120]}"})
     TIMING["제3채무자·등기부"] = time.time() - t0
     rows = [r for r in rows if check_of(r["항목"]) is None or on[check_of(r["항목"])]]
     return rows, docs
+
+
+def basic_fixes(rows, parsed):
+    """사건기본정보 칸의 고칠 값 (전산 바로 고치기 → 「압류및추심 수정」)
+    - 위변조바코드: 정본 번호가 글자층이거나, OCR 이면 다시 읽은 값이 모두 정본 번호와 같을 때만 (흐린 스캔 값으로 고치면 안 됨)
+    - 관할법원: 전산 초본주소 기준 관할표 값"""
+    j = parsed.get("정본") or {}
+    for r in rows:
+        if r.get("fix") or r["결과"] != NG or not r.get("문서값"):
+            continue
+        sv, dv = r.get("전산값"), str(r["문서값"])
+        if r["항목"] == "위변조바코드" and sv and "," not in dv:
+            ok = not j.get("_ocr")
+            if j.get("_ocr"):
+                reads = (r.get("ocr") or {}).get("reads") or []
+                want = _val_key("barcode", dv)
+                ok = bool(reads) and all(_has_value("barcode", x.get("text") or "", want) for x in reads)
+            if ok:
+                r["fix"] = field_fix("위변조바코드", f"{r.get('비교문서') or '정본'} 번호" + (" (OCR — 다시 읽어 같음)" if j.get("_ocr") else ""),
+                                     "위변조바코드", sv, re.sub(r"\s+", "", dv))
+        elif r["항목"] == "관할법원" and sv:
+            r["fix"] = field_fix("관할법원", f"전산 초본주소 {r.get('비고') or ''}".strip(), "관할법원", sv, dv)
 
 
 def overall(rows):
@@ -3082,8 +4703,17 @@ def save_batch_excel(results, path, meta=None):
     return write_report(results, path, meta)
 
 
+_PAGE_LOCK = threading.Lock()
+
+
 def new_work_page(browser, ctx, cfg):
-    """검수용 탭. background_window 가 켜져 있으면 별도 창을 열어 최소화 → 사용자가 쓰는 창을 가리지 않음"""
+    """검수용 탭. background_window 가 켜져 있으면 별도 창을 열어 최소화 → 사용자가 쓰는 창을 가리지 않음
+    (여러 탭이 동시에 만들면 「새로 생긴 탭」을 서로 가로챌 수 있어 한 번에 하나씩)"""
+    with _PAGE_LOCK:
+        return _new_work_page(browser, ctx, cfg)
+
+
+def _new_work_page(browser, ctx, cfg):
     if cfg.get("background_window"):
         try:
             before = set(ctx.pages)
@@ -3135,62 +4765,170 @@ def check_loaded_page(page, key, cfg, txt_dir, res, fallback_name="case"):
     return t_screen
 
 
+def open_other_book(browser, ctx, cfg, key, url, txt_dir, i):
+    """목록 채권에서 화면이 안 뜬 건을 다른 채권으로 열어 검수 → (res, 화면 초, 창), 모두 안 열리면 열어 본 채권 이름 목록"""
+    tried = []
+    for j, name, url2 in other_books(cfg, key, url):
+        page = new_work_page(browser, ctx, cfg)
+        cfg2 = dict(cfg, case_url_i=j, batch_page_timeout=min(cfg["batch_page_timeout"], cfg.get("mixed_probe_sec") or 15))
+        res = {"key": key, "url": url2, "rows": [], "status": "오류", "_i": i, "_probe": True}
+        try:
+            page.goto(url2, wait_until="domcontentloaded", timeout=cfg["batch_page_timeout"] * 1000)
+            t = check_loaded_page(page, key, cfg2, txt_dir, res, f"row{i}")
+        except Exception as e:
+            tried.append(name)
+            try:
+                page.close()
+            except Exception:
+                pass
+            if NOT_OPEN in str(e):
+                continue
+            res.pop("_probe", None)   # 화면은 떴는데 검수 중 오류 — 이 채권 건이 맞음
+            res.update(error=str(e).splitlines()[0][:300], book=name)
+            CASE_BOOK[str(key)] = j
+            return res, 0, None
+        res.pop("_probe", None)
+        CASE_BOOK[str(key)] = j
+        _BOOK_HITS[j] = _BOOK_HITS.get(j, 0) + 1
+        res["book"] = name
+        res["rows"].insert(0, {"항목": "채권", "전산값": case_url(cfg)[0], "비교문서": "-", "문서값": name, "결과": OK,
+                               "비고": f"목록 채권 「{case_url(cfg)[0]}」에서 안 열려 「{name}」{_ro(name)} 열어 검수 (리스트에 채권이 섞임)"})
+        print(f"  {key}: 「{case_url(cfg)[0]}」에서 안 열려 「{name}」{_ro(name)} 검수")
+        return res, t, page
+    return tried   # 열어 본 채권 이름들 (모두 안 열림)
+
+
+def batch_tabs(cfg, n_items):
+    try:
+        n = int(cfg.get("batch_tabs") or 1)
+    except (TypeError, ValueError):
+        n = 1
+    return max(1, min(4, n, n_items or 1))
+
+
 def run_batch(list_path, cfg, out_dir, no_open, items=None, on_progress=None, on_result=None):
-    """on_progress(i, n, key): 각 건 시작 시 / on_result(res): 각 건 완료 시 (실행 화면 갱신용)"""
+    """on_progress(i, n, key): 각 건 시작 시 / on_result(res): 각 건 완료 시 (실행 화면 갱신용)
+    batch_tabs 개의 탭이 남은 건 중 맨 앞 건을 하나씩 가져가 동시에 검수한다. 두 콜백은 그 탭의 스레드에서 불린다."""
     items = items if items is not None else read_batch_list(list_path, case_url(cfg)[1])
     if not items:
         raise RuntimeError("엑셀에 URL이 있는 행이 없습니다.")
-    print(f"[일괄] {len(items)}건 검수 시작 ({list_path})")
+    _FETCH["preview_first"] = False   # 받기 방법은 실행마다 새로 알아냄
+    n_tabs = batch_tabs(cfg, len(items))
+    print(f"[일괄] {len(items)}건 검수 시작 ({list_path})" + (f" · 탭 {n_tabs}개 동시" if n_tabs > 1 else ""))
     txt_dir = out_dir / "텍스트"
     txt_dir.mkdir(exist_ok=True)
     xlsx = out_dir / "일괄검수결과.xlsx"
     results = []
     meta = {"실행시각": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "목록": list_path, "대상 건수": len(items)}
-    if True:
+    todo = list(enumerate(items, 1))
+    lock = threading.Lock()   # 다음 건 가져오기 · 결과 모으기 · 엑셀 쓰기 · 콜백
+    # 결과 엑셀: 앱(on_result)이면 화면 쪽이 실행 전체로 쓰므로 여기서는 쓰지 않음.
+    # 혼자 돌 때도 건마다 통째로 다시 쓰면 건이 쌓일수록 느려짐(200건이면 한 번 6초) → 간격을 두고 쓰고, 끝에 꼭 씀 (속도 12-10)
+    xl = {"last": 0.0, "cost": 0.0}
+
+    def save_xlsx(force=False):
+        if on_result is not None:
+            return
+        if not force and time.time() - xl["last"] < max(10.0, xl["cost"] * 4):
+            return
+        t = time.time()
+        try:
+            save_batch_excel(results, xlsx, meta)
+        except PermissionError:
+            print("  결과 엑셀이 열려 있어 저장하지 못했습니다 (닫으면 다음에 다시 저장)")
+        xl["cost"], xl["last"] = time.time() - t, time.time()
+
+    def take():
+        with lock:
+            if CANCEL is not None and CANCEL.is_set():
+                return None
+            return todo.pop(0) if todo else None
+
+    def worker(slot):
         browser = connect_browser(cfg)
         ctx = browser.contexts[0]
         work = None
-        for i, (key, url) in enumerate(items, 1):
-            if CANCEL is not None and CANCEL.is_set():
-                print(f"  [중지] {i - 1}건까지 처리하고 멈췄습니다.")
-                break
-            res = {"key": key, "url": url, "rows": [], "status": "오류"}
-            t_case = time.time()
-            TIMING.clear()
-            if on_progress:
-                on_progress(i, len(items), key)
-            page, t_screen = None, 0
-            try:
-                if work is None or work.is_closed():
-                    work = new_work_page(browser, ctx, cfg)
-                page = work
-                page.goto(url, wait_until="domcontentloaded", timeout=cfg["batch_page_timeout"] * 1000)
-                t_screen = check_loaded_page(page, key, cfg, txt_dir, res, f"row{i}")
-            except Exception as e:
-                res["error"] = str(e).splitlines()[0][:300]
-                try:
-                    work.close()  # 오류가 난 창은 버리고 다음 건에서 새로 만듦
-                except Exception:
-                    pass
-                work = None
-            res["status"] = result_status(res)
-            results.append(res)
-            cnt = {k: sum(1 for r in res["rows"] if r["결과"] == k) for k in (OK, NG, CHK)}
-            detail = res.get("error") if res["status"] == "오류" else f"일치 {cnt[OK]} / 불일치 {cnt[NG]} / 확인필요 {cnt[CHK]}"
-            took = " · ".join(f"{k} {v:.0f}초" for k, v in TIMING.items())
-            print(f"  [{i}/{len(items)}] {key:<10} {res['status']:<5} {detail}")
-            print(f"        소요 {time.time() - t_case:.0f}초" + (f" (화면 {t_screen:.0f}초 · {took})" if took else ""))
-            save_batch_excel(results, xlsx, meta)  # 중간에 멈춰도 결과 보존
-            if on_result:
-                on_result(res)
-            if cfg.get("batch_pause_sec"):
-                time.sleep(cfg["batch_pause_sec"])
         try:
-            if work is not None:
-                work.close()  # 검수용 창 닫기
-        except Exception:
-            pass
-        browser.close()
+            while True:
+                nxt = take()
+                if nxt is None:
+                    break
+                i, (key, url) = nxt
+                res = {"key": key, "url": url, "rows": [], "status": "오류", "_i": i}
+                t_case = time.time()
+                TIMING.clear()
+                if on_progress:
+                    with lock:
+                        on_progress(i, len(items), key)
+                page, t_screen = None, 0
+                cfg_k = cfg_for_case(cfg, key)
+                try:
+                    if work is None or work.is_closed():
+                        work = new_work_page(browser, ctx, cfg)
+                    page = work
+                    page.goto(url, wait_until="domcontentloaded", timeout=cfg["batch_page_timeout"] * 1000)
+                    t_screen = check_loaded_page(page, key, cfg_k, txt_dir, res, f"row{i}")
+                except Exception as e:
+                    res["error"] = str(e).splitlines()[0][:300]
+                    try:
+                        work.close()  # 오류가 난 창은 버리고 다음 건에서 새로 만듦
+                    except Exception:
+                        pass
+                    work = None
+                    if NOT_OPEN in str(e) and cfg.get("mixed_books", True) and not (CANCEL is not None and CANCEL.is_set()):
+                        alt = open_other_book(browser, ctx, cfg_k, key, url, txt_dir, i)
+                        if isinstance(alt, tuple):
+                            res, t_screen, work = alt[0], alt[1], alt[2]
+                        elif alt:
+                            res["error"] = (res["error"] + f" · 다른 채권({', '.join(alt)})에서도 안 열림")[:400]
+                res["status"] = result_status(res)
+                res["sec"] = round(time.time() - t_case, 1)
+                cnt = {k: sum(1 for r in res["rows"] if r["결과"] == k) for k in (OK, NG, CHK)}
+                detail = res.get("error") if res["status"] == "오류" else f"일치 {cnt[OK]} / 불일치 {cnt[NG]} / 확인필요 {cnt[CHK]}"
+                took = " · ".join(f"{k} {v:.0f}초" for k, v in TIMING.items())
+                tab = f" (탭{slot})" if n_tabs > 1 else ""
+                with lock:
+                    results.append(res)
+                    print(f"  [{i}/{len(items)}] {key:<10} {res['status']:<5} {detail}{tab}")
+                    print(f"        소요 {res['sec']:.0f}초" + (f" (화면 {t_screen:.0f}초 · {took})" if took else ""))
+                    results.sort(key=lambda r: r.get("_i", 0))
+                    save_xlsx()  # 중간에 멈춰도 결과 보존 (간격을 두고)
+                    if on_result:
+                        on_result(res)
+                if cfg.get("batch_pause_sec"):
+                    time.sleep(cfg["batch_pause_sec"])
+        finally:
+            try:
+                if work is not None:
+                    work.close()  # 검수용 창 닫기
+            except Exception:
+                pass
+            browser.close()
+
+    try:
+        if n_tabs == 1:
+            worker(1)
+        else:
+            errs = []
+
+            def run(slot):
+                try:
+                    worker(slot)
+                except Exception as e:  # 브라우저 연결 실패 등 — 다른 탭은 계속
+                    errs.append(e)
+                    print(f"  [탭{slot}] 멈춤: {str(e).splitlines()[0][:200]}")
+            ths = [threading.Thread(target=run, args=(k + 1,), daemon=True) for k in range(n_tabs)]
+            for k, t in enumerate(ths):
+                t.start()
+                time.sleep(0.4 if k < n_tabs - 1 else 0)   # 전산에 한꺼번에 몰리지 않게 조금씩 띄워 시작
+            for t in ths:
+                t.join()
+            if errs and len(errs) == n_tabs:
+                raise errs[0]
+    finally:
+        save_xlsx(force=True)   # 멈추거나 오류로 끝나도 결과 엑셀은 끝까지
+    if CANCEL is not None and CANCEL.is_set() and todo:
+        print(f"  [중지] {len(items) - len(todo)}건까지 처리하고 멈췄습니다.")
     summary = {s: sum(1 for r in results if r["status"] == s) for s in ("정상", NG, CHK, "오류")}
     print(f"\n[일괄] 완료: 정상 {summary['정상']} / 불일치 {summary[NG]} / 확인필요 {summary[CHK]} / 오류 {summary['오류']}")
     print(f"결과 저장: {xlsx}")

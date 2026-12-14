@@ -113,7 +113,7 @@ _REG = {}
 
 
 def font_name(kind="myeongjo", bold=False):
-    """reportlab에 한글 글꼴을 올리고 이름을 돌려준다. 회사 PC(Windows)에 있는 맑은 고딕·바탕을 쓴다."""
+    """reportlab에 한글 글꼴을 올리고 이름을 돌려준다. Windows PC에 있는 맑은 고딕·바탕을 쓴다."""
     key = (kind, bold)
     if key in _REG:
         return _REG[key]

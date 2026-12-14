@@ -31,15 +31,25 @@ def make_book(code, name=""):
             "tpl": TPL.format(code=code), "img": IMG.format(code=code)}
 
 
+# 주소 모양이 다른 채권 (crm번호 가 없는 본 주소). 현업 확인: 「가온 https://crm.example.com/」
+# 법조치·이미지 화면 경로는 crm 채권과 같음 (현업 확인)
+GAON = {"name": "가온", "code": "", "login": "https://crm.example.com/",
+          "tpl": "https://crm.example.com/legal?debtorId={채무자키}&caseId={법조치키}",
+          "img": "https://crm.example.com/collect/file?debtorId={채무자키}"}
+SEED = {"가온": GAON}   # 이미 쓰던 PC 에도 한 번만 넣음 (지우면 다시 안 넣음 — 설정 seeded 에 적어 둠)
+
+
 PO_ROUGH_SEC = 30   # 지급명령: 올린 기록이 없을 때 예상 시간에 쓰는 건당 초 (대략)
 
 DEFAULTS = {
-    "books": [make_book("1101"), make_book("1102")],
+    "books": [make_book("1101"), make_book("1102"), dict(GAON)],
     "book_i": 0,
+    "seeded": list(SEED),      # 새 판에서 보탠 기본 채권 중 이미 넣은 것
     "auto_book": True,         # 시작할 때 첫 건을 열어 보고 채권이 맞는지 확인 (틀리면 맞는 채권으로)
     "cdp_port": 9262,          # 예전 두 번호(압류추심 9222 · 지급명령 9262) → 하나로
     "browser_path": "",
-    "login_url": "https://crm1101.example.com/",
+    "login_url": "https://crm1101.example.com/",   # 채권 주소를 모를 때만 씀 (평소엔 지금 채권의 처음 주소)
+    "book_open": True,         # 채권을 고르면 작업용 브라우저에 그 채권 주소를 열고 로그인 단추를 누름 (아이디·비밀번호는 브라우저 저장값)
     "start": "home",           # 켤 때: home(첫 화면) | last(마지막에 쓰던 화면)
     "last": "home",
     "login_wait": True,        # 로그인이 풀리면 멈추고 기다렸다가 로그인되면 이어서
@@ -93,6 +103,7 @@ class Hub:
         self.queued = None          # {"app": "sz", "args": {...}, "at": 시각}
         self.msgs = []              # [(시각, 글, 종류)]
         self.login = {}             # 로그인 기다리는 중: {"app": .., "since": ..}
+        self.opening = threading.Lock()  # 채권 주소 열기 (한 번에 하나)
         threading.Thread(target=self._watch, daemon=True).start()
 
     # ------------------------------------------------------------ 설정
@@ -104,6 +115,16 @@ class Hub:
                 c[k] = v
         if not c["books"]:
             c["books"] = copy.deepcopy(DEFAULTS["books"])
+        if "seeded" not in saved and saved:
+            c["seeded"] = []
+        import portal as H
+        from urllib.parse import urlsplit
+        hosts = {urlsplit(H.book_home(b) or "").netloc for b in c["books"]}
+        for name, b in SEED.items():
+            if name not in c["seeded"]:
+                if urlsplit(b["login"]).netloc not in hosts and all(x["name"] != name for x in c["books"]):
+                    c["books"].append(dict(b))
+                c["seeded"].append(name)
         c["book_i"] = min(max(int(c.get("book_i") or 0), 0), len(c["books"]) - 1)
         return c
 
@@ -153,7 +174,59 @@ class Hub:
         self.sync()
         if changed:
             self.msg(f"채권 → 「{self.book()['name']}」" + (f" ({why})" if why else ""), "o")
+        if self.cfg.get("book_open", True) and not why:   # 사람이 고른 때만 (자동 판별로 바뀐 때는 일이 곧 브라우저를 씀)
+            threading.Thread(target=self._open_book_quiet, daemon=True).start()
         return self.books()
+
+    def _open_book_quiet(self):
+        try:
+            self.open_book()
+        except Exception as ex:
+            self.msg(f"채권 주소 열기 못 함: {ex}", "fail")
+
+    def open_book(self, i=None):
+        """작업용 브라우저에 채권의 처음 주소를 열고, 로그인 화면이면 로그인 단추를 누름.
+        탭: 같은 주소의 탭이 있으면 그 탭 → 다른 채권 탭이면 그 탭을 이 주소로 → 빈 탭 → 새 탭"""
+        import portal as H
+        from urllib.parse import urlsplit
+        b = self.book() if i is None else self.cfg["books"][int(i)]
+        url = H.book_home(b) or self.cfg.get("login_url") or ""
+        if not url:
+            raise ValueError(f"「{b['name']}」의 주소를 모릅니다 — 공통 설정 › 채권에서 주소를 넣어 주세요")
+        if self.running():
+            raise RuntimeError("일이 돌아가는 중이라 작업용 브라우저를 건드리지 않았어요")
+        if not self.opening.acquire(blocking=False):
+            return "이미 여는 중"
+        try:
+            if not self.browser_ready():
+                prof = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "PayOrderUpload" / "browser"
+                prof.mkdir(parents=True, exist_ok=True)
+                H.launch_browser(dict(self.browser_cfg(), login_url=url), prof)
+                time.sleep(2.0)
+            br = H.connect(self.browser_cfg())
+            try:
+                host = urlsplit(url).netloc
+                books = {urlsplit(H.book_home(x) or "").netloc for x in self.cfg["books"]} - {""}
+                pages = list(br.contexts[0].pages)
+                hostof = lambda p: urlsplit(p.url or "").netloc
+                page = next((p for p in pages if hostof(p) == host), None)   # 같은 채권 탭은 옮기지 않음 (일하던 화면 그대로)
+                if page is None:
+                    page = next((p for p in pages if hostof(p) in books), None) \
+                        or next((p for p in pages if (p.url or "") in ("", "about:blank") or (p.url or "").startswith(("chrome://newtab", "edge://newtab"))), None) \
+                        or br.contexts[0].new_page()
+                    page.goto(url, wait_until="load", timeout=30000)
+                    time.sleep(1.0)
+                try:
+                    page.bring_to_front()
+                except Exception:
+                    pass
+                st, note = H.auto_login(page)
+                self.msg(f"「{b['name']}」 {url} — {note}", "o" if st in ("done", "already") else "w")
+                return note
+            finally:
+                br.close()
+        finally:
+            self.opening.release()
 
     def add_book(self, code="", name="", tpl="", img=""):
         """전산 번호만 넣으면 주소는 알아서. 주소가 다른 채권은 tpl·img 를 직접"""
@@ -172,8 +245,9 @@ class Hub:
         self.msg(f"채권 추가: 「{b['name']}」", "o")
         return self.books()
 
-    def edit_book(self, i, name=None, tpl=None, img=None, code=None):
+    def edit_book(self, i, name=None, tpl=None, img=None, code=None, login=None):
         b = self.cfg["books"][int(i)]
+        old_name = b["name"]
         if code is not None and str(code).strip() and str(code) != b.get("code"):
             nb = make_book(code, name if name is not None else "")
             b.update(code=nb["code"], tpl=nb["tpl"], img=nb["img"])
@@ -187,6 +261,10 @@ class Hub:
             b["tpl"] = tpl.strip()
         if img is not None:
             b["img"] = img.strip()
+        if login is not None:   # 처음 주소(로그인 화면) — 비우면 법조치 주소 앞부분
+            b["login"] = login.strip()
+        if b["name"] != old_name and self.sz is not None and hasattr(self.sz, "rename_book_form"):
+            self.sz.rename_book_form(old_name, b["name"])  # 채권별 검수 양식도 새 이름으로
         self._save()
         self.sync()
         return self.books()
@@ -220,8 +298,9 @@ class Hub:
             c = self.po.cfg
             c["profiles"] = [{"name": b["name"], "img": b.get("img") or "", "tpl": b["tpl"]} for b in self.cfg["books"]]
             c["prof_i"] = self.cfg["book_i"]
-            for k in ("cdp_port", "browser_path", "login_url"):
+            for k in ("cdp_port", "browser_path"):
                 c[k] = self.cfg[k]
+            c["login_url"] = self.book_url()
             try:
                 self.po._bump()
             except Exception:
@@ -233,9 +312,13 @@ class Hub:
                 pass
 
     # ------------------------------------------------------------ 브라우저 (하나)
+    def book_url(self):
+        import portal as H
+        return H.book_home(self.book()) or self.cfg.get("login_url") or ""
+
     def browser_cfg(self):
         return {"cdp_port": self.cfg["cdp_port"], "browser_path": self.cfg["browser_path"],
-                "login_url": self.cfg["login_url"]}
+                "login_url": self.book_url()}
 
     def browser_ready(self):
         import portal as H
