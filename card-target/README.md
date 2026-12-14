@@ -4,6 +4,8 @@
 신용정보 조회 PDF의 「카드 개설정보」와 기 진행 압류추심 기록을 맞춰, **개설일자 뒤에 그 기관으로 압류 신청을 하지 않은 카드**를
 채무자별 검토 목록으로 만드는 Windows 데스크톱 도구입니다. → [요건 정의서](../docs/requirements/02_카드_압류대상_추출.md)
 
+> **[▶ 시연판 열기](https://rlagusrb3875-cpu.github.io/legal-collections-manager/card-demo/)** — 가짜 PDF 4건과 압류 원자료로 낸 결과를 눌러 볼 수 있습니다(파일 넣기는 막혀 있음).
+>
 > 검토 보조 도구입니다. 신청 여부와 제3채무자 확정은 담당자가 합니다. 저장소의 이름 · 번호는 모두 지어낸 예시입니다.
 
 ## 화면
@@ -54,11 +56,9 @@ launcher/          Windows exe (Go)
 </details>
 
 <details>
-<summary><b>직접 실행</b></summary>
+<summary><b>시험</b></summary>
 
 ```bash
-pip install -r requirements.txt
-python dev/demo_portfolio.py 8791     # 가짜 PDF 4건 + 가짜 원자료를 넣은 화면 → http://127.0.0.1:8791/
 python dev/test_core.py               # 판정 시험
 python dev/test_server.py             # 개인정보 처리 시험
 ```

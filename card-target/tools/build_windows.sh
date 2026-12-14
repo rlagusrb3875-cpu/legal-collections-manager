@@ -86,7 +86,7 @@ echo "$STAMP" > launcher/version.txt
 IFS=. read -r V1 V2 V3 <<< "$VER"
 (cd launcher && rm -f *.syso && "$GOBIN_DIR/go-winres" simply --arch amd64 --icon ../packaging/icon.png --manifest gui \
    --product-name "$APPNAME" --file-description "카드 압류대상 추출 (KCB 카드 개설정보)" --original-filename "$APPNAME.exe" \
-   --product-version "$V1.$V2.$V3.0" --file-version "$V1.$V2.$V3.0" --copyright "사내용")
+   --product-version "$V1.$V2.$V3.0" --file-version "$V1.$V2.$V3.0" --copyright "개인 프로젝트")
 EXE="$DIST/$APPNAME.exe"
 (cd launcher && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 "$GO" build -trimpath -ldflags "-H=windowsgui -s -w" -o "$EXE" .)
 rm -f launcher/payload.zip

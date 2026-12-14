@@ -7,12 +7,11 @@
 채권 법적 절차(소송 · 집행 · 경매 배당)를 직접 맡아 온 실무자가 **요건을 쓰고, 설계하고, 만들고, 검증해 실무에 적용해 본** 개인 프로젝트입니다.
 
 [![tests](https://github.com/rlagusrb3875-cpu/legal-collections-manager/actions/workflows/tests.yml/badge.svg)](https://github.com/rlagusrb3875-cpu/legal-collections-manager/actions/workflows/tests.yml)
-[![demo](https://img.shields.io/badge/%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%EC%97%90%EC%84%9C-%EB%B0%94%EB%A1%9C%20%EC%8D%A8%20%EB%B3%B4%EA%B8%B0-17223b)](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/)
-[![release](https://img.shields.io/github/v/release/rlagusrb3875-cpu/legal-collections-manager?label=%EB%82%B4%EB%A0%A4%EB%B0%9B%EA%B8%B0&color=2f5bd3)](https://github.com/rlagusrb3875-cpu/legal-collections-manager/releases)
+[![시연판](https://img.shields.io/badge/%EC%8B%9C%EC%97%B0%ED%8C%90-3%EC%A2%85-17223b)](#세-가지-도구)
 ![python](https://img.shields.io/badge/Python-3.12-3776ab)
 ![sqlite](https://img.shields.io/badge/SQLite-003b57)
 
-**[▶ 브라우저 체험판](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/)** · [요건 정의서](docs/requirements/) · [내려받기](https://github.com/rlagusrb3875-cpu/legal-collections-manager/releases)
+**▶ 시연판** — [종합관리](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/) · [법조치 자동화](https://rlagusrb3875-cpu.github.io/legal-collections-manager/legal-auto-demo/) · [카드 압류대상 추출](https://rlagusrb3875-cpu.github.io/legal-collections-manager/card-demo/) &nbsp;|&nbsp; [요건 정의서](docs/requirements/)
 
 </div>
 
@@ -46,15 +45,15 @@
 
 ### [종합관리](case-manager/) — 관리 · 분석
 사건부터 배당, 회수 분석까지 **채권 단위 한 대장**에서 관리하고, 쌓인 기록으로 다음 조치를 추천합니다.<br>
-놓치기 쉬운 기한을 먼저 보여 주고, 배당은 검수 → 발송 → 수령까지 대장으로 챙깁니다. **[▶ 브라우저 체험판](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/)**
+놓치기 쉬운 기한을 먼저 보여 주고, 배당은 검수 → 발송 → 수령까지 대장으로 챙깁니다. **[▶ 시연판](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/)**
 
 ### [법조치 자동화](legal-auto/) — 업무 자동화
 압류추심 신청 서류 검수(14항목)와 지급명령 서류 업로드를 **전산 화면 위에서 끝까지** 진행합니다.<br>
-스캔 서류도 읽고, 판정마다 전산 값 · 서류 값 근거를 함께 보여 주며, 고칠 값이 분명한 오기는 전산에 바로 고칩니다.
+스캔 서류도 읽고, 판정마다 전산 값 · 서류 값 근거를 함께 보여 주며, 고칠 값이 분명한 오기는 전산에 바로 고칩니다. **[▶ 시연판](https://rlagusrb3875-cpu.github.io/legal-collections-manager/legal-auto-demo/)**
 
 ### [카드 압류대상 추출](card-target/) — 판단 보조
 신용정보의 **신규 카드 개설**과 기 진행 압류 기록을 맞춰, 개설 뒤 압류하지 않은 기관을 검토 목록으로 만듭니다.<br>
-지역 조합 · 금고처럼 별도 법인인 제3채무자를 따로 판정하고, 넣은 자료는 파일로 남기지 않습니다.
+지역 조합 · 금고처럼 별도 법인인 제3채무자를 따로 판정하고, 넣은 자료는 파일로 남기지 않습니다. **[▶ 시연판](https://rlagusrb3875-cpu.github.io/legal-collections-manager/card-demo/)**
 
 | 종합관리 — 배당 관리 대장 | 법조치 자동화 — 전산 바로 고치기 | 카드 압류대상 추출 |
 |---|---|---|
@@ -126,7 +125,9 @@ case-manager/        종합관리 — 사건 · 경매 · 배당 · 법조치 ·
 legal-auto/          법조치 자동화 — 압류추심 서류 검수 · 지급명령 서류 업로드
 card-target/         카드 압류대상 추출
 docs/requirements/   요건 정의서 3편
-docs/demo/           종합관리 브라우저 체험판 (GitHub Pages)
+docs/demo/           시연판 — 종합관리 (실제 코드를 브라우저 안의 파이썬으로)
+docs/legal-auto-demo/  시연판 — 법조치 자동화 (실제 화면 + 기록해 둔 예시 결과)
+docs/card-demo/      시연판 — 카드 압류대상 추출 (실제 화면 + 예시 결과)
 .github/workflows/   시험 자동 실행
 ```
 
@@ -145,4 +146,4 @@ docs/demo/           종합관리 브라우저 체험판 (GitHub Pages)
 
 ---
 
-<sub>저장소에는 예시 자료만 들어 있습니다. 이름 · 번호 · 금액 · 서류 · 사이트 주소(`관리 사이트`, `example.com`)는 모두 지어낸 값입니다. 법령 기준값(송달료 · 압류금지 금액 등)은 공개 자료를 바탕으로 했으며 실제 업무에 쓸 때는 최신 법령을 확인해야 합니다.</sub>
+<sub>실무에 쓰는 실행 파일은 배포하지 않고, 시연판으로 화면만 보여 줍니다. 저장소에는 예시 자료만 들어 있습니다. 이름 · 번호 · 금액 · 서류 · 사이트 주소(`관리 사이트`, `example.com`)는 모두 지어낸 값입니다. 법령 기준값(송달료 · 압류금지 금액 등)은 공개 자료를 바탕으로 했으며 실제 업무에 쓸 때는 최신 법령을 확인해야 합니다.</sub>

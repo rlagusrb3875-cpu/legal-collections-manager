@@ -3,6 +3,8 @@
 채권관리 실무에서 매일 사람이 화면과 서류를 번갈아 보며 하던 **압류추심 서류 대조**와 **지급명령 서류 업로드**를
 한 프로그램으로 자동화한 Windows 데스크톱 도구입니다. 문제 정의와 [요건 정의서](../docs/requirements/01_압류추심_서류검수.md)부터 개발 · 시험 · 배포 · 피드백 반영까지 혼자 진행했습니다.
 
+> **[▶ 시연판 열기](https://rlagusrb3875-cpu.github.io/legal-collections-manager/legal-auto-demo/)** — 실제 화면에 가짜 전산 12건의 검수 결과를 담았습니다. 결과 표 · 한 건 상세 · 전산 바로 고치기 · 지급명령 화면을 눌러 볼 수 있고, 실행 · 고치기는 하지 않습니다.
+>
 > **실무 적용 결과** — 건당 처리 시간: 압류추심 서류 검수 **5분 → 1분**, 지급명령 서류 등록 **4분 → 1.5분**
 >
 > 저장소에는 예시 자료만 들어 있습니다. 이름 · 번호 · 서류 · 사이트 주소(`관리 사이트`, `example.com`)는 모두 지어낸 값입니다.
@@ -169,17 +171,5 @@ python dev/test_tax_offices.py   # 국세청 관할 133곳 · 도로명 · 옛 �
 python dev/test_fix.py           # 전산 바로 고치기 → 다시 열어 확인 → 다시 검수
 python dev/test_parallel.py      # 탭 3개 동시 검수 = 탭 1개 결과 (OCR 엔진 필요)
 ```
-
-</details>
-
-<details>
-<summary><b>직접 실행</b></summary>
-
-```bash
-pip install -r requirements.txt
-python dev/demo_portfolio.py 8782   # 가짜 전산 12건을 검수한 뒤 → http://127.0.0.1:8782/index.html?mode=browser
-```
-
-(크롬이 필요합니다 — 못 찾으면 환경 변수 `CHROME`에 경로를 넣어 주세요. Windows용 exe: `../case-manager/tools/setup_build_tools.sh`로 Go를 받은 뒤 `PYTHON=python3 bash tools/build_windows.sh`)
 
 </details>

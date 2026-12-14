@@ -1,0 +1,98 @@
+/* 법조치 자동화 — 공통 디자인 (통합 틀 · 압류추심 · 지급명령 모두 맨 마지막에 읽음)
+   색 · 글꼴 · 단추 · 탭 · 스위치 · 카드 · 쪽 제목을 하나로 맞춘다. 왼쪽 메뉴의 고른 칸(파랑)과 오른쪽의 고른 탭 · 주 단추 · 켜진 스위치가 같은 파랑. */
+:root{
+  --bg:#f3f5f9; --panel:#ffffff; --panel-2:#f8f9fc; --line:#e1e6ef; --line-2:#edf0f6;
+  --ink:#1f2633; --ink-2:#5d6779; --ink-3:#8b93a3;
+  --blue:#365abd; --blue-ink:#2d4ca3; --blue-soft:#eef2fb; --blue-mid:#c9d6f5;
+  --ok:#1f8a54; --ok-soft:#e3f3ea; --chk:#b57609; --chk-soft:#fbf0d9;
+  --red:#c8253f; --red-soft:#fdebef; --err:#646b78; --err-soft:#eceef2;
+  /* 지급명령 쪽 이름 → 같은 색 */
+  --pri:var(--blue); --pri-ink:#fff; --pri-h:var(--blue-ink);
+  --fail:var(--red); --fail-soft:var(--red-soft); --mute:var(--err); --mute-soft:var(--err-soft);
+  --bar-done:var(--blue); --bar-hold:#9fb0d6; --bar-rest:var(--line-2);
+  --nav:var(--panel); --nav-2:var(--panel-2); --nav-ink:var(--ink-2); --nav-ink-2:var(--ink-3);
+  --btn-dark:var(--blue); --btn-dark-ink:#fff;
+  --shadow:0 1px 2px rgba(31,38,51,.05),0 6px 20px rgba(31,38,51,.05);
+  --shadow-lg:0 16px 40px rgba(20,25,40,.18);
+  --r:12px;
+  --f:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",ui-monospace,Menlo,monospace;
+}
+body{font-family:var(--f);font-size:13.5px;letter-spacing:-.01em}
+
+/* 쪽 제목: 모든 화면 같은 크기 · 굵기 */
+.top h1,.head h1{font-size:20px;font-weight:700;letter-spacing:-.03em;margin:0}
+.top .sub,.head .muted{font-size:12.5px;color:var(--ink-3)}
+
+/* 카드 */
+.card{border-radius:var(--r);border-color:var(--line);box-shadow:var(--shadow)}
+
+/* 단추: 모서리 8px · 굵기 600 · 주 단추 파랑 */
+.btn{border-radius:8px;font-weight:600;font-size:13px;padding:6px 12px;box-shadow:none}
+.btn.sm{border-radius:8px;font-size:12px;padding:4px 10px}
+.btn.lg{border-radius:10px}
+.btn:hover{border-color:var(--ink-3)}
+.btn.pri,.btn.dark{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover,.btn.dark:hover{background:var(--blue-ink);border-color:var(--blue-ink)}
+.btn.danger{color:var(--red)}
+.btn.danger.fill{background:var(--red);border-color:var(--red);color:#fff}
+.btn[disabled],.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* 입력 칸 */
+.inp:focus,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue-mid);outline-offset:0;border-color:var(--blue)}
+
+/* 진행 막대 · 체크 */
+.bar i,.bar-line i,.mbar i{background:var(--blue)}
+input[type=checkbox]{accent-color:var(--blue)}
+
+/* 알림 띠(토스트) · 고른 줄 막대: 왼쪽 메뉴와 같은 남색 */
+.toast{background:#17223b;color:#fff;border-radius:10px}
+
+/* ---- 통합 안(embed)에서: 두 일 모두 같은 「흰 머리 띠」 — 왼쪽에 쪽 이름, 오른쪽에 그 쪽 단추 ---- */
+body.embed{--side-pad:24px}
+/* 압류추심: 원래 흰 작업 막대에 쪽 이름을 보이고, 본문 쪽 제목은 띠로 옮겼으니 숨김 */
+body.embed .topbar{padding:10px var(--side-pad);min-height:58px}
+body.embed .topbar .bar-title{display:flex}
+body.embed .topbar .bar-title b{font-size:20px;font-weight:700;letter-spacing:-.03em;line-height:1.2}
+body.embed .strip{padding-left:var(--side-pad);padding-right:var(--side-pad)}
+body.embed .bar-line{margin:0 calc(-1 * var(--side-pad))}
+body.embed .main3{padding:16px var(--side-pad) 30px}
+body.embed .main3 .top h1{display:none}
+/* 지급명령: 쪽 제목 줄을 같은 흰 띠로 (스크롤해도 위에 붙어 있음) */
+body.embed .page{padding:0 var(--side-pad) 36px}
+body.embed .page .top{position:sticky;top:0;z-index:15;background:var(--panel);border-bottom:1px solid var(--line);margin:0 calc(-1 * var(--side-pad)) 0;padding:10px var(--side-pad);min-height:58px}
+body.embed .bar-title span{white-space:normal;overflow:visible;text-overflow:clip;max-width:none}
+/* 통합 틀의 첫 화면 · 공통 설정도 같은 흰 띠 */
+.hub .page{max-width:none;padding:0 24px 40px}
+.hub .page > .head{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);margin:0 -24px 16px;padding:10px 24px;min-height:58px;align-items:center}
+body.embed .topbar .bar-title span{display:none}   /* 통합에선 목록 · 실행 정보가 바로 옆 단추와 아래 줄에 있으니 제목만 (단추가 두 줄로 밀리지 않게) */
+
+/* 예상 시간이 기록 없이 대략일 때 붙는 말 */
+small.rough{font-size:11.5px;font-weight:400;color:var(--ink-3)}
+
+/* 통합 안에서 각 일의 「프로그램 색」 대신 공통 설정 안내 */
+.hub-note{display:none}
+body.embed .hub-note{display:grid}
+body.embed .no-embed{display:none!important}
+
+/* 화면 색: 어둡게 — 통합 틀 · 압류추심 · 지급명령 같은 색 (네이비 + 파랑) */
+:root[data-theme="dark"]{
+  --bg:#12151c; --panel:#1a1e27; --panel-2:#20252f; --line:#2c323e; --line-2:#252a35;
+  --ink:#e6e9ef; --ink-2:#a9b1c0; --ink-3:#7a8497;
+  --blue:#4f72d6; --blue-ink:#9db3f0; --blue-soft:#1d2741; --blue-mid:#33467a;
+  --ok:#4cc386; --ok-soft:#15291f; --chk:#e0a641; --chk-soft:#30270f;
+  --red:#ff6b86; --red-soft:#3a1823; --err:#a3a9b5; --err-soft:#282c35;
+  --pri:var(--blue); --pri-ink:#fff; --pri-h:#5d80e3;
+  --fail:var(--red); --fail-soft:var(--red-soft); --mute:var(--err); --mute-soft:var(--err-soft);
+  --bar-done:var(--blue); --bar-hold:#56648a; --bar-rest:var(--line-2);
+  --nav:var(--panel); --nav-2:var(--panel-2); --nav-ink:var(--ink-2); --nav-ink-2:var(--ink-3);
+  --btn-dark:var(--blue); --btn-dark-ink:#fff;
+  --navy:#0c111d; --navy-2:#1a2336; --navy-ink:#d3d9e6; --navy-ink-2:#8591a9;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.22); --shadow-lg:0 16px 40px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+:root[data-theme="dark"] .btn.pri:hover,:root[data-theme="dark"] .btn.dark:hover{background:var(--pri-h);border-color:var(--pri-h)}
+:root[data-theme="dark"] .toast{background:#2a3550}
+:root[data-theme="dark"] .banner.red{border-color:#6b2a3a;color:#ffb3c1}
+:root[data-theme="dark"] .feed em.sz{background:var(--blue-soft);color:var(--blue-ink)}
+:root[data-theme="dark"] .feed em.po{background:#16302b;color:#7fd1bd}

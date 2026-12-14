@@ -3,7 +3,7 @@
 법원 사이트 · 엑셀 · 업무 전산에 흩어져 있던 채권 관리 정보를 **채권(포트폴리오) 단위의 한 대장**으로 모으고,
 놓치기 쉬운 기한을 먼저 보여 주고, 쌓인 기록으로 **어떤 조치가 실제 회수로 이어지는지** 숫자로 보게 만든 Windows 데스크톱 프로그램입니다.
 
-> **[브라우저에서 바로 써 보기](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/)** — 설치 없이, 실제 프로그램 코드가 브라우저 안의 파이썬(Pyodide)에서 시연 자료로 돌아갑니다. 처음 열 때 20초쯤 걸립니다.
+> **[▶ 시연판 열기](https://rlagusrb3875-cpu.github.io/legal-collections-manager/demo/)** — 설치 없이, 실제 프로그램 코드가 브라우저 안의 파이썬(Pyodide)에서 시연 자료로 돌아갑니다. 처음 열 때 20초쯤 걸립니다.
 > 모든 이름 · 사건번호 · 금액은 지어낸 값이고, 법원 사이트에는 접속하지 않습니다.
 
 ![현황 콘솔](screenshots/01_console.png)
@@ -161,15 +161,10 @@ launcher/            Windows exe (Go)
 </details>
 
 <details>
-<summary><b>직접 실행</b></summary>
+<summary><b>시험</b></summary>
 
 ```bash
-pip install -r requirements.txt
-python app/main.py --serve --port 8790 --demo /tmp/demo     # 시연 자료로 → http://127.0.0.1:8790/index.html?mode=browser
-for t in tests/test_*.py; do python "$t"; done                # 시험 7종 (화면 시험은 크롬 필요)
-python tools/make_sim.py --out /tmp/sim                         # 브라우저 체험판 만들기
+for t in tests/test_*.py; do python "$t"; done   # 시험 7종 (화면 시험은 크롬 필요)
 ```
-
-Windows용 exe: `bash tools/setup_build_tools.sh` (Go · go-winres 받기) → `PYTHON=python3 bash tools/build_windows.sh` (실제 판) · `bash tools/build_sian.sh` (시연판)
 
 </details>
