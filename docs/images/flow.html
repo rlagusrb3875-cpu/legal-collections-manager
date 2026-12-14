@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; word-break: keep-all; font-family: "Apple SD Gothic Neo", sans-serif; background: #ffffff; color: #1a1f2c; padding: 40px 44px 34px; }
+  .row { display: grid; grid-template-columns: 1fr 34px 1fr 34px 1fr; align-items: stretch; }
+  .stage { display: flex; flex-direction: column; background: #f4f6fa; border-radius: 16px; padding: 18px 18px 20px; }
+  .stage h3 { font-size: 15px; color: #4a5263; font-weight: 700; letter-spacing: .02em; margin-bottom: 4px; }
+  .stage .sub { font-size: 13px; color: #7a8394; margin-bottom: 14px; }
+  .steps { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .steps .step { flex: 1; }
+  .stage.wide .step { min-height: 0; padding: 11px 14px; }
+  .stage.wide .step b { margin-bottom: 3px; }
+  .step { border-radius: 12px; padding: 13px 14px; min-height: 86px; }
+  .step b { display: block; font-size: 16px; margin-bottom: 5px; }
+  .step span { font-size: 13px; line-height: 1.5; display: block; }
+  .cm { background: #e8eefc; color: #14213d; }
+  .cm span { color: #3b4a6b; }
+  .la { background: #14213d; color: #fff; }
+  .la span { color: #c9d4ee; }
+  .ct { background: #fff; color: #14213d; border: 2px solid #2f5bd3; }
+  .ct span { color: #3b4a6b; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: #9aa3b2; font-size: 30px; font-weight: 300; }
+  .tag { font-style: normal; display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; margin-bottom: 7px; }
+  .cm .tag { background: #fff; color: #2f5bd3; }
+  .la .tag { background: #2f5bd3; color: #fff; }
+  .ct .tag { background: #2f5bd3; color: #fff; }
+  .loop { margin-top: 16px; display: flex; align-items: center; gap: 12px; font-size: 14px; color: #4a5263; }
+  .loop .line { flex: 1; height: 0; border-top: 2px dashed #b8c4dc; }
+  .legend { margin-top: 18px; display: flex; gap: 22px; font-size: 13px; color: #4a5263; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+</style></head>
+<body>
+  <div class="row">
+    <div class="stage">
+      <h3>① 집행권원 확보</h3><div class="sub">소송 · 지급명령</div>
+      <div class="steps">
+        <div class="step cm"><i class="tag">종합관리</i><b>사건 조회 · 대장</b><span>진행내용을 상태 규칙으로 나눠<br>기한 순 「확인할 것」</span></div>
+        <div class="step la"><i class="tag">법조치 자동화</i><b>지급명령 서류 업로드</b><span>통지서 → 계약서 → 계산서<br>끝까지 · 작업량 분석</span></div>
+      </div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="stage">
+      <h3>② 강제집행</h3><div class="sub">채권압류 및 추심</div>
+      <div class="steps">
+        <div class="step ct"><i class="tag">카드 압류대상</i><b>새 압류 대상 찾기</b><span>개설 뒤 압류하지 않은 기관<br>별도 법인(조합 · 금고) 판정</span></div>
+        <div class="step la"><i class="tag">법조치 자동화</i><b>신청 서류 검수 14항목</b><span>근거와 함께 판정<br>분명한 오기는 전산에 바로 고침</span></div>
+      </div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="stage wide">
+      <h3>③ 배당 · 회수</h3><div class="sub">경매 · 집행 배당, 회수 분석</div>
+      <div class="steps">
+        <div class="step cm"><i class="tag">종합관리</i><b>경매 · 배당기일</b><span>배당사건 ↔ 법조치 건 자동 매칭</span></div>
+        <div class="step cm"><i class="tag">종합관리</i><b>배당 대장</b><span>검수 → 발송 → 수령 · 배당률 통계</span></div>
+        <div class="step cm"><i class="tag">종합관리</i><b>회수 분석</b><span>조치별 순회수 · 다음 조치 추천</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="loop"><span>회수 분석의 결과가 다음 압류 대상 · 조치 선택으로 되돌아갑니다</span><div class="line"></div><span>↺</span></div>
+  <div class="legend">
+    <span><i style="background:#e8eefc"></i>종합관리 — 관리 · 분석</span>
+    <span><i style="background:#14213d"></i>법조치 자동화 — 업무 자동화</span>
+    <span><i style="background:#fff;border:2px solid #2f5bd3"></i>카드 압류대상 추출 — 판단 보조</span>
+  </div>
+</body></html>
